@@ -1,5 +1,5 @@
 @startuml 01_pipeline_overview
-' Data flow of track_demo. Solid = in src/ and running; dashed = in src/ but not wired yet, or planned.
+' Data flow of track_demo. Solid = in src/ and running; dashed = planned (M4).
 title wrongway-denm — pipeline (track_demo)
 
 skinparam componentStyle rectangle
@@ -20,7 +20,7 @@ package "M2 — tracking  (bytetrack.hpp, assignment.hpp, kalman.hpp)" {
 }
 
 package "M3 — analysis  (wrongway.hpp)" {
-  [WrongWayDetector\nvelocity vs expected_flow\nspeed gate + 5-frame persistence] as WW #line.dashed
+  [WrongWayDetector, one per zone (--wrongway)\nvelocity vs the zone's expected flow\nspeed gate + confident frames + 5-frame persistence] as WW
 }
 
 package "M4 — V2X  (planned)" {
@@ -37,7 +37,8 @@ FG --> Q : push (reader thread)
 Q --> DET : pop (main thread)
 DET --> TRK : Detections\n(score >= 0.1)
 TRK --> OUT : Tracked tracks
-TRK ..> WW : tracks\n(not wired yet)
+TRK --> WW : tracks, filtered by zone
+WW --> OUT : flagged ids (red box + banner)
 WW ..> DENM : WrongWayEvent
 DENM ..> TX : bytes
 

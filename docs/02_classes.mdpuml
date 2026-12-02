@@ -114,13 +114,14 @@ package "core: tracking  (bytetrack.hpp)" {
 
 package "core: analysis  (wrongway.hpp)" {
   class "TrackLike<T>" as TL <<concept>> {
-    t.id, t.state, t.velocity(), t.box()
+    t.id, t.state, t.score, t.velocity(), t.box()
   }
   class WrongWayConfig <<struct>> {
     +expected_flow {1, 0}
     +min_speed 2 px/frame
     +angle_thresh_deg 120
     +persist_frames 5
+    +min_score 0.5  (confident frames only)
   }
   class WrongWayEvent <<struct>> {
     +track_id : uint32

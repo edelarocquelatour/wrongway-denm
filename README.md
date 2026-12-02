@@ -3,22 +3,30 @@
 Roadside wrong-way vehicle detection: YOLOv5 (ONNX Runtime) → ByteTrack → wrong-way analyzer → DENM (planned).
 Header-only C++20 core with no dependencies; OpenCV and ONNX Runtime are only used by the demo executables.
 
+![track_demo --wrongway on a CARLA scenario: a taxi driving against traffic is flagged in red](docs/demo_wrongway.gif)
+
+*A wrong-way taxi in a CARLA 0.10 simulation (Town10HD, roadside camera on a gantry), flagged by `track_demo
+--wrongway`; legal traffic stays green. The detector and tracker are the same as on real footage. CARLA provides what
+no public dataset has: a wrong-way driver, with ground truth to measure the detection latency against
+([scripts/carla_wrongway.py](scripts/carla_wrongway.py), [TECHNICAL.md §8.8](docs/TECHNICAL.md#88-in-simulation-a-wrong-way-driver-in-carla)).*
+
 ![track_demo on UA-DETRAC MVI_40241: track IDs and velocity arrows on both carriageways](docs/demo.gif)
 
-*`track_demo` on a UA-DETRAC highway clip: YOLOv5n + ByteTrack, stable IDs, Kalman velocity arrows, ~60 fps on an
-RTX 4070 Ti SUPER (TensorRT fp16).*
+*Real footage: `track_demo` on a UA-DETRAC highway clip. YOLOv5n + ByteTrack, stable IDs, Kalman velocity arrows,
+~60 fps on an RTX 4070 Ti SUPER (TensorRT fp16). With `--wrongway` set for its two carriageways it flags 0 of its
+361 vehicles.*
 
 ## Status
 
-Work in progress. Detection and tracking run end to end; V2X output is next.
+Work in progress. Detection, tracking and wrong-way detection run end to end; V2X output is next.
 
 | Milestone | State |
 |---|---|
 | M1 detect: YOLOv5 on ONNX Runtime (TensorRT > CUDA > CPU fallback) | done |
 | M2 track: ByteTrack (two-stage IoU association, Kalman) | done |
-| M3 wrong-way analyzer (`TrackLike` concept, persistence filter) | done, unit-tested; not yet wired into a demo |
+| M3 wrong-way analyzer (`TrackLike` concept, per-zone flow, persistence filter) | done: `track_demo --wrongway` |
 | M4 DENM: ETSI EN 302 637-3 encoding + UDP broadcast | planned |
-| M5 CARLA scenario: DENM on vs. off, time-to-collision | planned |
+| M5 CARLA: wrong-way scenario with ground truth | stage 1 done (recording + measured latency); DENM on vs. off with an ego car is next |
 
 **How it works, and why:** [docs/TECHNICAL.md](docs/TECHNICAL.md) has the maths of every stage, tied to the source
 lines, with proofs, measured behaviour (backed by [docs/analysis](docs/analysis/analysis.cpp)), known limitations
@@ -164,6 +172,47 @@ tracked 2320 frames (end of stream): 361 confirmed tracks, median life 117 frame
 
 That is TensorRT fp16 on Windows. The Linux CPU build (ORT 1.17.1) gives 363 confirmed tracks and a median life of
 116 frames: fp16 rounding shifts a few borderline detections. Tracks per frame (17.1) and the video look the same.
+
+### 8. Wrong-way detection
+
+`--wrongway` turns the analyzer on. It takes the legal direction of traffic in image coordinates, either one flow
+for the whole image (`fx,fy`), or two flows on either side of a line, e.g. two carriageways (`fx,fy,gx,gy,x1,y1,x2,y2`:
+flow `f` left of the line from `(x1,y1)` to `(x2,y2)` as seen on screen, flow `g` right of it). Flagged vehicles are
+drawn in red under a banner, and each event is logged on stderr. For the UA-DETRAC clip, the line follows the central
+hedge and each flow is the median direction of that carriageway's traffic:
+
+```bash
+build/msvc-release/track_demo assets/detrac_MVI_40241.mp4 assets/yolov5n.onnx --wrongway -0.924,0.381,0.628,-0.778,210,335,800,15
+```
+
+**Expected result:** the same tracking line as above, then `wrong-way: 0 vehicle(s) flagged`. The clip contains no
+wrong-way driver, so this measures false alarms: none among its 361 vehicles.
+
+### 9. CARLA scenario (a wrong-way driver, with ground truth)
+
+Needs CARLA 0.10 (tested with the Windows build at `C:\Users\<you>\Documents\CARLA\Carla-0.10.0-Win64-Shipping`) and a
+Python 3.12 with NumPy and OpenCV; the CARLA wheel ships with the simulator.
+
+```powershell
+python -m venv --system-site-packages .venv-carla          # a Python 3.12 that has numpy + opencv
+.venv-carla\Scripts\python -m pip install --no-index <CARLA>\PythonAPI\carla\dist\carla-0.10.0-cp312-cp312-win_amd64.whl
+& "<CARLA>\CarlaUnreal.exe" -RenderOffScreen -quality-level=Epic   # wait ~1 min for the server
+.venv-carla\Scripts\python scripts\carla_wrongway.py --out carla_run
+```
+
+The script finds a straight two-way avenue in Town10HD, mounts a 960×540 camera on a gantry 8 m above it, runs normal
+traffic for 4 s, then drives a taxi down the inner lane against the traffic. It writes `carla_run/frames/`,
+`carla_run/truth.csv` (the taxi's projected position and pixel height on every frame) and `carla_run/scenario.txt`,
+which ends with the `--wrongway` argument computed from the lane geometry:
+
+```bash
+ffmpeg -framerate 25 -i carla_run/frames/%06d.png -c:v libx264 -crf 16 -pix_fmt yuv420p carla_run/carla_wrongway.mp4
+build/msvc-release/track_demo carla_run/carla_wrongway.mp4 assets/yolov5n.onnx --wrongway <argument from scenario.txt>
+```
+
+**Expected result** (TensorRT, seed 7): one event, `[wrong-way] frame 249: track 15 …`, and
+`wrong-way: 1 vehicle(s) flagged`. The taxi enters the view at frame 100 and is 16 px tall at frame 193. Why the flag
+comes at 249 is in [TECHNICAL.md §8.8](docs/TECHNICAL.md#88-in-simulation-a-wrong-way-driver-in-carla).
 
 ## Conventions
 

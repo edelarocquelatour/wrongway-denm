@@ -21,7 +21,8 @@ state "Wrong-way counter (per Tracked id)" as WWS {
 }
 
 note right of WWS
-  Frames where the track is Tentative or Lost
+  Frames where the track is Tentative or Lost,
+  or was updated by a detection scoring < 0.5,
   are skipped: the counter is kept, not reset,
   so a short occlusion does not break a streak.
   Counter and flag are erased with the track.

@@ -69,8 +69,8 @@ isolation. Only detection, input and the demos touch OpenCV and ONNX Runtime. Th
 [02_classes.svg](02_classes.svg) and one frame end to end is in
 [03_sequence_frame_to_denm.svg](03_sequence_frame_to_denm.svg).
 
-> The wrong-way analyzer is implemented and tested, but **not yet called by any demo**: `track_demo` stops at
-> tracking. Wiring it in is part of M4.
+> The wrong-way analyzer runs in `track_demo --wrongway` (§8.7, §8.8), with one detector per zone of the image.
+> Turning its events into DENMs is M4.
 
 ---
 
@@ -479,13 +479,13 @@ removal of duplicate tracks between the Tracked and Lost sets. Gating now matche
 ![Wrong-way criterion](figures/wrongway_criterion.svg)
 
 Let $`\mathbf v`$ be a track's Kalman centre velocity and $`\hat{\mathbf f} = \mathbf f / \lVert\mathbf f\rVert`$ the
-unit expected flow (normalised at `wrongway.hpp:49-52`). A frame is **opposing** iff
+unit expected flow (normalised at `wrongway.hpp:57-60`). A frame is **opposing** iff
 
 ```math
 \lVert\mathbf v\rVert \ge v_\text{min} \quad\text{and}\quad \cos\theta = \frac{\mathbf v \cdot \hat{\mathbf f}}{\lVert\mathbf v\rVert} < \cos\theta_0 ,
 ```
 
-with $`v_\text{min}`$ = 2 px/frame and $`\theta_0`$ = 120° (`wrongway.hpp:64-69`). Geometrically, the velocity must lie
+with $`v_\text{min}`$ = 2 px/frame and $`\theta_0`$ = 120° (`wrongway.hpp:74-79`). Geometrically, the velocity must lie
 outside the disk of radius $`v_\text{min}`$ and inside the cone of half-angle $`180° - \theta_0 = 60°`$ around
 $`-\hat{\mathbf f}`$.
 
@@ -502,10 +502,11 @@ Per track id there is a counter $`n`$, updated on every frame where the track is
 n_k = \begin{cases} n_{k-1} + 1 & \text{opposing} \\ 0 & \text{otherwise} \end{cases}
 ```
 
-An event fires on the first frame where $`n_k \ge N`$, with $`N`$ = `persist_frames` = 5 (`wrongway.hpp:69-71`).
-Each id fires at most once (`flagged_`). Frames where the track is Tentative or Lost are skipped, so **the counter is
-kept, not reset**, and a short occlusion does not break a streak (`wrongway.hpp:58-59`). Bookkeeping is erased
-when the track disappears (`wrongway.hpp:75-76`).
+An event fires on the first frame where $`n_k \ge N`$, with $`N`$ = `persist_frames` = 5 (`wrongway.hpp:79-81`).
+Each id fires at most once (`flagged_`). Frames where the track is Tentative or Lost, or was updated by a
+low-confidence detection (score < 0.5, see §8.7), are skipped, so **the counter is kept, not reset**: a short
+occlusion does not break a streak, and a wrong low-score match cannot build one (`wrongway.hpp:68`). Bookkeeping
+is erased when the track disappears (`wrongway.hpp:85-86`).
 
 ### 8.3 Latency, in closed form
 
@@ -598,11 +599,69 @@ not reported.
 varies across the frame. Two carriageways flow in opposite directions: on the demo clip, a single
 `expected_flow` would flag one entire carriageway.
 
+**Done: zones.** `track_demo --wrongway` takes either one flow or two flows split by a line, and runs one
+`WrongWayDetector` per zone on a `std::views::filter` of the tracks (`track_demo.cpp:137-171`). Two half-planes
+cover a two-carriageway road (§8.7, §8.8); per-lane polygons are the generalisation.
+
 **Fix (M4).** A ground-plane homography $`\mathbf X \sim \mathcal H\,\mathbf x`$, estimated once from four or more
 image-to-map point pairs, maps the box's ground point (bottom centre, `BoxDetection::ground()`) to metres. Then the
 speed gate becomes km/h, independent of distance, and $`\mathcal H`$ also provides the WGS-84 `eventPosition` the DENM
-needs. The expected direction becomes per zone: lane polygons with a direction, or a flow field learned as the
-median velocity of tracks per grid cell over a calibration period, which needs no manual annotation.
+needs. The expected direction can also be learned instead of configured: a flow field taken as the median velocity
+of tracks per grid cell over a calibration period, which needs no manual annotation. §8.8 measures what the
+pixel-space gate costs today: 1.5 s of a visible wrong-way car.
+
+### 8.7 On real footage: a false alarm, diagnosed
+
+`track_demo --wrongway` on the unmodified UA-DETRAC clip (two zones split by the central hedge, each flow the median
+direction of its carriageway's traffic) is a false-alarm test: the clip has no wrong-way driver. The first version
+flagged **one** of its 361 vehicles, track 7 at frame 73. Its trace, printed by a temporary debug build:
+
+| frame | box (px) | detection score | Kalman velocity (px/frame) |
+|---|---|---|---|
+| 54 to 68 | 24–28 × 16–21 | 0.11 to 0.46 | ≈ (+1.0, −0.5): legal, away from the camera |
+| **69** | **40 × 28** | 0.15 | (−1.34, +1.88) |
+| 70 | 44 × 31 | 0.31 | (−1.32, +3.78) |
+| 71 | 47 × 31 | 0.19 | (−2.07, +2.67) |
+| 72 | 37 × 28 | 0.26 | (−3.30, +1.97) |
+| 73 (flagged) | 30 × 25 | 0.31 | (−2.93, +0.96) |
+| 74 to 77 | 27 × 23 → 23 × 19 | 0.43 to 0.60 | back to legal |
+
+A small, far car was matched in ByteTrack's second stage to **low-confidence** boxes that were suddenly much larger:
+for five frames the detector drew one box around this car and the dark SUV beside it. The box centre jumped, the
+Kalman velocity swung against the flow, and the glitch lasted exactly the $`N = 5`$ frames the persistence filter
+needs.
+
+**The fix follows from what the second stage is for.** Low-confidence detections may keep a track *alive*, but they
+are not *evidence* for a safety alarm. The analyzer judges a frame only if the detection that updated the track
+scored at least `min_score` = 0.5, ByteTrack's own high threshold (`wrongway.hpp:34, 68`). Low-confidence frames are
+skipped without resetting the counter, like Lost frames, so they neither raise an alarm nor break a real streak
+(both pinned in `tests/test_wrongway.cpp`). After the fix the same run flags **0 of 361** vehicles, and the
+tracking output is unchanged.
+
+### 8.8 In simulation: a wrong-way driver in CARLA
+
+No public dataset contains a wrong-way driver, so the positive case comes from CARLA 0.10
+([scripts/carla_wrongway.py](../scripts/carla_wrongway.py)). The script finds a straight two-way avenue in Town10HD and
+mounts a 960×540 camera on a gantry 8 m above it. It runs autopilot traffic for 4 s, then drives a taxi down the inner
+lane against the traffic at 40 km/h. The zone line and both flows are not tuned by hand: they are the projection of
+the map's lane geometry into the camera. The simulator also gives what real footage cannot, the taxi's true image
+position and pixel height on every frame.
+
+Result (TensorRT, seed 7): **one event, the taxi, and none on the legal traffic.** The flagged box is 10 px from the
+taxi's true projected centre. The latency against ground truth:
+
+| frame | event | taxi height | true image speed |
+|---|---|---|---|
+| 100 | enters the view, 80 m away | 9 px | ≈ 0.3 px/frame |
+| 193 | 16 px tall, detectable | 16 px | **0.98 px/frame**, below the 2 px/frame gate |
+| 231 | crosses the speed gate | 24 px | 2.06 px/frame |
+| **249** | **flagged** | 31 px | 3.58 px/frame |
+
+From 231 to 249 (0.72 s) is the filter at work: the Kalman velocity catching up (§5.5) plus the $`N = 5`$ persistence
+frames. From 193 to 231 (**1.5 s**) is lost to nothing but the pixel-space speed gate: the taxi is visible and
+tracked, but its image motion is too slow to judge, exactly the $`1/Z^2`$ effect of §8.6. That is the strongest
+argument for the world-space gate: the taxi's true speed, 40 km/h, is far above any sensible gate in km/h, so it
+would be judged much earlier.
 
 ---
 
@@ -663,7 +722,7 @@ the two strips into one call.
 | `test_box` | IoU values; `to_xyah`/`from_xyah` round trip; `inverse_of(M)·M = I` with pivoting exercised; Kalman predict moves the centre by the velocity |
 | `test_assign` | optimal square case; rectangular padding; gating rejects a forced poor pair; gating inside the solve (the §6.3 counterexample); degenerate 0×C and R×0; `cost_matrix` on vectors and views |
 | `test_bytetrack` | stable distinct ids for two objects; stage-2 recovery keeps the id; low scores never start a track; Lost → removed after `max_time_lost`; Tentative dies at its first miss |
-| `test_wrongway` | flagged after exactly `persist_frames`, once; with-flow, slow and Tentative tracks never flagged; an interrupted streak restarts from zero |
+| `test_wrongway` | flagged after exactly `persist_frames`, once; with-flow, slow and Tentative tracks never flagged; an interrupted streak restarts from zero; low-confidence frames neither raise an alarm nor break a streak |
 | `test_bounded_queue`, `test_latest_slot` | blocking, prefill, close and drop semantics across threads |
 
 ### 11.2 Analysis program
@@ -683,9 +742,10 @@ g++ -std=c++20 -O2 -I src docs/analysis/analysis.cpp -o analysis && ./analysis
 - **Tracking accuracy on ground truth.** UA-DETRAC ships XML annotations with track ids. HOTA and IDF1
   [Luiten et al. 2021] on its test split, for example with TrackEval, would replace the proxy metrics printed by
   `track_demo` (confirmed tracks, median life).
-- **Wrong-way positives on real footage.** No public dataset has them. Playing a clip in reverse
-  (`ffmpeg -vf reverse`) makes every vehicle a wrong-way vehicle, which is a cheap end-to-end smoke test. The CARLA
-  scenario (M5) gives controlled positives with ground-truth time-to-collision.
+- **Wrong-way positives on real footage.** No public dataset has them. The CARLA scenario (§8.8) provides a
+  positive with ground truth, and the unmodified UA-DETRAC clip a 361-vehicle false-alarm test (§8.7). One scenario
+  and one clip are evidence, not statistics: many seeds, speeds, maps and weather conditions in CARLA, and more
+  real clips, are needed before quoting rates.
 
 ---
 
@@ -694,16 +754,16 @@ g++ -std=c++20 -O2 -I src docs/analysis/analysis.cpp -o analysis && ./analysis
 | # | Issue | Effect | Fix | Section |
 |---|---|---|---|---|
 | 1 | Velocity-based test on stopped traffic | ~0.35 % of stopped vehicles per 10 s flagged at 4 px jitter | net-displacement test, world-space gate | §8.4 |
-| 2 | Speed gate in px/frame | far wrong-way vehicles below 2 px/frame are never reported | ground-plane homography, gate in km/h | §8.6 |
-| 3 | One global flow direction | an opposite carriageway is flagged wholesale | per-zone or learned flow field | §8.6 |
+| 2 | Speed gate in px/frame | far wrong-way vehicles below 2 px/frame are never reported; in CARLA it delayed the alarm by 1.5 s | ground-plane homography, gate in km/h | §8.6, §8.8 |
+| 3 | Zones are half-planes split by one line | enough for two carriageways, not for junctions or curves | per-lane polygons or a learned flow field | §8.6 |
 | 4 | Event fires once, never clears | no DENM repetition or cancellation | lifecycle with hysteresis (diagram 06) | §13 |
 | 5 | Fixed-variance Kalman noise | harmless today; wrong once $`P`$ is used | height-scaled noise | §5.4 |
 | 6 | Live input buffered 2 s | +2 s glass-to-glass latency | `LatestSlot` for an RSU | §9 |
 | 7 | Wide vehicles across the split seams | lost (≥ 188 px at 960 px width) | third whole-frame pass | §3.3 |
 | 8 | No letterbox | aspect distortion 0.56 on the whole frame (0.94 per strip) | letterbox | §3.2 |
-| 9 | Analyzer not wired into a demo | M3 runs only in tests and analysis | `wrongway_demo` (M4) | §2 |
 
-**Fixed:** gating after the assignment, which gave a worse assignment in 1.1 to 1.2 % of dense scenes (§6.3).
+**Fixed:** gating after the assignment, which gave a worse assignment in 1.1 to 1.2 % of dense scenes (§6.3); a
+false alarm on real footage from low-confidence matches (§8.7); the analyzer is now wired into `track_demo` (§2).
 
 ---
 
@@ -731,8 +791,8 @@ deployment goes through the ITS-G5 or C-V2X stack of an RSU.
 
 ### 13.2 M5: does it save time?
 
-A CARLA scenario: an RSU camera over a highway, a vehicle spawned against traffic, and an ego vehicle downstream
-and out of sight. It runs twice, with DENM off and on. The ego brakes on reception of the DENM. The metric is the
+Stage 1 is done (§8.8): the roadside camera, the wrong-way driver and the ground truth. Stage 2 adds an ego vehicle
+downstream and out of sight, and runs the scenario twice, with DENM off and on. The ego brakes on reception of the DENM. The metric is the
 minimum time-to-collision and whether a collision happens, from the simulator's ground truth (diagram 05). The
 claim to support is a number: the warning time the DENM buys, against the 0.24 s plus network latency the pipeline
 costs.

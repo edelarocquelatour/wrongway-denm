@@ -11,6 +11,7 @@ struct FakeTrack {
     std::uint32_t      id;
     TrackState         state;
     Vec2               pos, vel;
+    float              score = 0.9f;  // confidence of the last detection
     [[nodiscard]] Vec2 velocity() const { return vel; }
     [[nodiscard]] Box  box() const { return {float(pos.x - 10), float(pos.y - 10), 20, 20}; }
 };
@@ -57,6 +58,25 @@ int main() {
     det2.analyze(one);
     det2.analyze(one);
     assert(det2.analyze(one).size() == 1);  // needs 3 fresh opposing frames
+
+    // Low-confidence frames are not evidence: a track matched only to low-score
+    // boxes is never flagged, however long it "opposes" (the UA-DETRAC false alarm,
+    // docs/TECHNICAL.md 8.7)...
+    WrongWayDetector       det3(cfg);
+    std::vector<FakeTrack> low = {make_track(5, {0, 0}, {-5, 0})};
+    low[0].score               = 0.3f;
+    for (int f = 0; f < 10; ++f)
+        assert(det3.analyze(low).empty());
+    // ...and they do not break a real streak either: 2 confident + 3 low + 1 confident = 3 counted.
+    WrongWayDetector       det4(cfg);
+    std::vector<FakeTrack> mixed = {make_track(6, {0, 0}, {-5, 0})};
+    det4.analyze(mixed);
+    det4.analyze(mixed);
+    mixed[0].score = 0.3f;
+    for (int f = 0; f < 3; ++f)
+        assert(det4.analyze(mixed).empty());
+    mixed[0].score = 0.9f;
+    assert(det4.analyze(mixed).size() == 1);
 
     std::puts("wrongway: OK");
     return 0;

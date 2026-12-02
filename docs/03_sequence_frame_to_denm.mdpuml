@@ -7,7 +7,7 @@ participant "DetectorYOLOv5" as DET
 participant "ONNX Runtime\n(TRT / CUDA / CPU)" as ORT
 participant "ByteTracker" as TRK
 participant "linear_assignment" as LA
-participant "WrongWayDetector\n(not wired yet)" as WW
+participant "WrongWayDetector\n(one per zone, --wrongway)" as WW
 participant "DENM encoder + UDP\n(planned, M4)" as V2X
 
 MAIN -> FG : read(frame)
@@ -48,7 +48,8 @@ note right of WW
   per Tracked id: |v| >= 2 px/frame and
   angle(v, flow) > 120 deg -> counter++,
   else counter = 0; event at counter = 5
-  (once per id). Lost / Tentative: skipped,
+  (once per id). Lost / Tentative / last
+  detection score < 0.5: skipped,
   counter kept.
 end note
 WW -->> MAIN : new WrongWayEvents
