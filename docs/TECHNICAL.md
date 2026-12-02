@@ -160,19 +160,19 @@ inverses (`tests/test_box.cpp`).
 **Intersection over union** (`box.hpp:26-33`):
 
 $$
-\operatorname{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|} = \frac{|A\cap B|}{|A| + |B| - |A \cap B|} \in [0, 1].
+\mathrm{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|} = \frac{|A\cap B|}{|A| + |B| - |A \cap B|} \in [0, 1].
 $$
 
 It is symmetric and scale-invariant: it compares boxes relative to their own size, which suits a scene where
-vehicles range from 15 to 300 px. Its complement $d_J = 1 - \operatorname{IoU}$ is the Jaccard distance, a true
+vehicles range from 15 to 300 px. Its complement $d_J = 1 - \mathrm{IoU}$ is the Jaccard distance, a true
 metric (it satisfies the triangle inequality [Kosub 2019]). It is the association cost in §6.
 
-**What the gate means geometrically.** The tracker accepts a pair when $1 - \operatorname{IoU} < 0.8$, i.e.
-$\operatorname{IoU} > 0.2$. For two boxes of equal size $w \times h$ offset by $(d_x, d_y)$, with
+**What the gate means geometrically.** The tracker accepts a pair when $1 - \mathrm{IoU} < 0.8$, i.e.
+$\mathrm{IoU} > 0.2$. For two boxes of equal size $w \times h$ offset by $(d_x, d_y)$, with
 $\rho = (1 - d_x/w)(1 - d_y/h)$,
 
 $$
-\operatorname{IoU} = \frac{\rho}{2 - \rho} > 0.2 \iff \rho > \tfrac13 .
+\mathrm{IoU} = \frac{\rho}{2 - \rho} > 0.2 \iff \rho > \tfrac13 .
 $$
 
 With a purely horizontal offset that is $d_x < \tfrac23 w$. So **a track keeps its detection as long as the Kalman
@@ -231,7 +231,7 @@ $$
 **Why it works.** If the prior is $\mathcal N(\hat{\mathbf x}^-, P^-)$ and the model holds, then
 $(\mathbf x, \mathbf z)$ is jointly Gaussian, and the update is exactly the conditional mean and covariance of
 $\mathbf x$ given $\mathbf z$. Among all linear estimators it minimises the expected squared error, which is
-equivalent to choosing $K$ to minimise $\operatorname{tr} P$. The innovation $\mathbf y$ is what the measurement
+equivalent to choosing $K$ to minimise $\mathrm{tr} P$. The innovation $\mathbf y$ is what the measurement
 says that the prediction did not, and $K$ weights it by the ratio of prediction uncertainty to total uncertainty.
 
 ### 5.3 Two structural facts about this particular model
@@ -253,8 +253,8 @@ applied to each of $c_x, c_y, a, h$:
 |---|---|
 | position gain $\alpha = K[c_x, c_x]$ | 0.578 |
 | velocity gain $\beta = K[\dot c_x, c_x]$ (per frame) | 0.205 |
-| velocity noise gain: $\operatorname{std}(\hat{\dot c}_x) / \sigma_z$ | 0.235 per frame |
-| position noise gain: $\operatorname{std}(\hat c_x) / \sigma_z$ | 0.688 |
+| velocity noise gain: $\mathrm{std}(\hat{\dot c}_x) / \sigma_z$ | 0.235 per frame |
+| position noise gain: $\mathrm{std}(\hat c_x) / \sigma_z$ | 0.688 |
 
 The noise gains are computed from the impulse response of the steady-state filter, so they hold for white
 measurement noise of any standard deviation $\sigma_z$. With a typical 2 px box jitter, the velocity estimate
@@ -309,7 +309,7 @@ velocity that is still converging. The two parameters are consistent by construc
 ## 6. Data association: the assignment problem
 
 `assignment.hpp`. Each frame, $R$ predicted tracks must be paired with $C$ detections, at most one to one, at minimum
-total cost $c_{ij} = 1 - \operatorname{IoU}(\text{track}_i, \text{det}_j)$.
+total cost $c_{ij} = 1 - \mathrm{IoU}(\text{track}_i, \text{det}_j)$.
 
 ### 6.1 Formulation
 
@@ -427,7 +427,7 @@ Treating them like any other box lets clutter start false tracks. ByteTrack sepa
 
 1. Predict every track forward one frame (`bytetrack.hpp:100-101`).
 2. Split detections by score (`bytetrack.hpp:140-149`).
-3. **Stage 1.** Every track (Tentative, Tracked or Lost) against high detections, with cost $1 - \operatorname{IoU}$
+3. **Stage 1.** Every track (Tentative, Tracked or Lost) against high detections, with cost $1 - \mathrm{IoU}$
    and gate 0.8 (`bytetrack.hpp:107-109`). Matched tracks get a Kalman update.
 4. **Stage 2.** *Tracked* tracks left over from stage 1 against low detections, with the same cost and gate
    (`bytetrack.hpp:112-120`). Tracked tracks still unmatched become **Lost** (`bytetrack.hpp:121-122`).
@@ -459,7 +459,7 @@ Two choices here are deliberate:
 |---|---|---|---|
 | `high_thresh` | 0.5 | score | stage-1 detections and births |
 | `low_thresh` | 0.1 | score | lower bound of stage-2 detections (the detector is run at 0.1 for this reason, `track_demo.cpp:184`) |
-| `match_thresh` | 0.8 | $1-\operatorname{IoU}$ | gate: IoU must exceed 0.2 (§4) |
+| `match_thresh` | 0.8 | $1-\mathrm{IoU}$ | gate: IoU must exceed 0.2 (§4) |
 | `n_init` | 3 | frames | hits to confirm; matches the velocity transient (§5.5) |
 | `max_time_lost` | 30 | frames | coasting horizon |
 | `q`, `r` | 1, 10 | px² | only $q/r$ matters (§5.3) |
