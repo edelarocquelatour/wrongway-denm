@@ -44,9 +44,9 @@ ETSI DENM broadcast so vehicles downstream are warned before they can see the of
 | Real time | The decision must keep up with the camera | detector cost dominates (§10) |
 | Stable identities | Every identity switch restarts the evidence count | tracker (§5 to §7) |
 
-**Coordinates and notation.** Image pixels, $x$ to the right, $y$ down. Time is the frame index $k$; one frame lasts
-$\Delta t = 1/\text{fps}$ (40 ms on UA-DETRAC). Velocities are in pixels per frame unless stated otherwise. A box
-is $(x, y, w, h)$, meaning top-left corner and size, or $(c_x, c_y, a, h)$, meaning centre, aspect ratio $a = w/h$
+**Coordinates and notation.** Image pixels, $`x`$ to the right, $`y`$ down. Time is the frame index $`k`$; one frame lasts
+$`\Delta t = 1/\text{fps}`$ (40 ms on UA-DETRAC). Velocities are in pixels per frame unless stated otherwise. A box
+is $`(x, y, w, h)`$, meaning top-left corner and size, or $`(c_x, c_y, a, h)`$, meaning centre, aspect ratio $`a = w/h`$
 and height.
 
 ---
@@ -82,27 +82,26 @@ isolation. Only detection, input and the demos touch OpenCV and ONNX Runtime. Th
 
 For a 640×640 input, YOLOv5 predicts at strides 8, 16 and 32, with 3 anchors per cell:
 
-$$
+```math
 N = 3\,(80^2 + 40^2 + 20^2) = 3 \times 8400 = 25200 \text{ candidate rows,}
-$$
+```
 
-each $[c_x, c_y, w, h, p_\text{obj}, p_0, \dots, p_{79}]$ in input pixels (the `[1, 25200, 85]` tensor checked at
+each $`[c_x, c_y, w, h, p_\text{obj}, p_0, \dots, p_{79}]`$ in input pixels (the `[1, 25200, 85]` tensor checked at
 `detector.hpp:137-139`). The confidence of a row is
 
-$$
+```math
 s = p_\text{obj} \cdot \max_c p_c ,
-$$
+```
 
-and its class is the argmax (`detector.hpp:151-157`). Rows are rejected when $p_\text{obj}$ is below the threshold
-*before* the 80 class scores are scanned. This is exact, not a heuristic: $\max_c p_c \le 1 \Rightarrow s \le
-p_\text{obj}$, so a row that fails on objectness cannot pass on $s$. Only COCO classes car (2), motorcycle (3),
+and its class is the argmax (`detector.hpp:151-157`). Rows are rejected when $`p_\text{obj}`$ is below the threshold
+*before* the 80 class scores are scanned. This is exact, not a heuristic: $`\max_c p_c \le 1 \Rightarrow s \le p_\text{obj}`$, so a row that fails on objectness cannot pass on $`s`$. Only COCO classes car (2), motorcycle (3),
 bus (5) and truck (7) are kept.
 
 ### 3.2 Preprocessing and the cost of not letterboxing
 
 Each input region is resized straight to 640×640 (`detector.hpp:105-110`), with no letterbox. On a 960×540 frame
-the two axes are scaled differently, $s_x = 640/960 = 0.667$ and $s_y = 640/540 = 1.185$, so the network sees
-vehicles squeezed horizontally to $s_x/s_y = 0.56$ of their true aspect ratio. Boxes are mapped back by the exact
+the two axes are scaled differently, $`s_x = 640/960 = 0.667`$ and $`s_y = 640/540 = 1.185`$, so the network sees
+vehicles squeezed horizontally to $`s_x/s_y = 0.56`$ of their true aspect ratio. Boxes are mapped back by the exact
 inverse of the resize, so geometry is not biased. The distortion only costs recall, because YOLOv5 was trained on
 undistorted images. The `int()` truncations at `detector.hpp:160-161` bias boxes by at most one pixel, which is
 negligible next to detector jitter.
@@ -112,13 +111,13 @@ negligible next to detector jitter.
 ![Two-strip detection](figures/split_strips.svg)
 
 Far vehicles are small, and small objects are where YOLOv5n fails first. With `split = true` (the default), the frame
-is processed as two strips $[0, \tfrac35 w)$ and $[\tfrac25 w, w)$ that overlap by $w/5$
+is processed as two strips $`[0, \tfrac35 w)`$ and $`[\tfrac25 w, w)`$ that overlap by $`w/5`$
 (`detector.hpp:59-61`). Each strip is resized to 640×640 on its own, so the horizontal scale becomes
-$640/576 = 1.11$ instead of $0.667$:
+$`640/576 = 1.11`$ instead of $`0.667`$:
 
-- **Resolution.** Every vehicle gets $\tfrac{1.11}{0.667} = \tfrac53 \approx 1.67$ times more model pixels
+- **Resolution.** Every vehicle gets $`\tfrac{1.11}{0.667} = \tfrac53 \approx 1.67`$ times more model pixels
   horizontally, at the price of a second forward pass.
-- **Aspect.** The strip's distortion is $1.11/1.185 = 0.94$ instead of $0.56$, so the strips are close to
+- **Aspect.** The strip's distortion is $`1.11/1.185 = 0.94`$ instead of $`0.56`$, so the strips are close to
   undistorted, a side benefit.
 - **Measured effect** (offline study, yolov5n, DETRAC, quoted in `detector.hpp:54-56`; the analysis script is
   not part of this repository): recall on vehicles 16 to 24 model pixels across rose from 65 % to 94 %, and over all
@@ -126,13 +125,13 @@ $640/576 = 1.11$ instead of $0.667$:
   detections of a larger reference model on the untouched frame, so these are recall figures relative to that
   model, not absolute recall.
 
-**Seam rule.** A box within $m$ = 2 model pixels of an *inner* seam ($m = 2 \cdot 576/640 = 1.8$ frame pixels) is
+**Seam rule.** A box within $`m`$ = 2 model pixels of an *inner* seam ($`m = 2 \cdot 576/640 = 1.8`$ frame pixels) is
 dropped from that strip (`detector.hpp:69-77`), because the vehicle is cut there and the other strip sees it whole.
 Duplicates from the overlap are then removed by a second NMS over both strips (`detector.hpp:86`).
 
-**Failure mode, exactly.** Strip A keeps a vehicle spanning $[x_1, x_2]$ iff $x_2 < \tfrac35 w - m$; strip B keeps
-it iff $x_1 > \tfrac25 w + m$. The vehicle is lost by both iff it covers the whole band
-$[\tfrac25 w + m,\ \tfrac35 w - m]$, which needs a width of at least $w/5 - 2m = 188$ px at $w = 960$. Near trucks
+**Failure mode, exactly.** Strip A keeps a vehicle spanning $`[x_1, x_2]`$ iff $`x_2 < \tfrac35 w - m`$; strip B keeps
+it iff $`x_1 > \tfrac25 w + m`$. The vehicle is lost by both iff it covers the whole band
+$`[\tfrac25 w + m,\ \tfrac35 w - m]`$, which needs a width of at least $`w/5 - 2m = 188`$ px at $`w = 960`$. Near trucks
 and buses crossing the image centre can reach that. The documented upgrade (`detector.hpp:72-73`) is a third,
 whole-frame pass.
 
@@ -153,29 +152,29 @@ tracks with TensorRT on Windows and 363 with the Linux CPU build (README, *Expec
 
 ## 4. Boxes and IoU
 
-`box.hpp`. The detector speaks top-left/size; the Kalman filter speaks $(c_x, c_y, a, h)$, because centre motion is
+`box.hpp`. The detector speaks top-left/size; the Kalman filter speaks $`(c_x, c_y, a, h)`$, because centre motion is
 smooth while corners also move when the box changes size. The conversions `to_xyah` and `from_xyah` are exact
 inverses (`tests/test_box.cpp`).
 
 **Intersection over union** (`box.hpp:26-33`):
 
-$$
+```math
 \mathrm{IoU}(A,B) = \frac{|A \cap B|}{|A \cup B|} = \frac{|A\cap B|}{|A| + |B| - |A \cap B|} \in [0, 1].
-$$
+```
 
 It is symmetric and scale-invariant: it compares boxes relative to their own size, which suits a scene where
-vehicles range from 15 to 300 px. Its complement $d_J = 1 - \mathrm{IoU}$ is the Jaccard distance, a true
+vehicles range from 15 to 300 px. Its complement $`d_J = 1 - \mathrm{IoU}`$ is the Jaccard distance, a true
 metric (it satisfies the triangle inequality [Kosub 2019]). It is the association cost in §6.
 
-**What the gate means geometrically.** The tracker accepts a pair when $1 - \mathrm{IoU} < 0.8$, i.e.
-$\mathrm{IoU} > 0.2$. For two boxes of equal size $w \times h$ offset by $(d_x, d_y)$, with
-$\rho = (1 - d_x/w)(1 - d_y/h)$,
+**What the gate means geometrically.** The tracker accepts a pair when $`1 - \mathrm{IoU} < 0.8`$, i.e.
+$`\mathrm{IoU} > 0.2`$. For two boxes of equal size $`w \times h`$ offset by $`(d_x, d_y)`$, with
+$`\rho = (1 - d_x/w)(1 - d_y/h)`$,
 
-$$
+```math
 \mathrm{IoU} = \frac{\rho}{2 - \rho} > 0.2 \iff \rho > \tfrac13 .
-$$
+```
 
-With a purely horizontal offset that is $d_x < \tfrac23 w$. So **a track keeps its detection as long as the Kalman
+With a purely horizontal offset that is $`d_x < \tfrac23 w`$. So **a track keeps its detection as long as the Kalman
 prediction is off by less than two thirds of the box width.** IoU is compared with the *predicted* box, not the last
 one, so this tolerance bounds the prediction error, not the motion. A small far vehicle moving faster than its own
 width per frame is still matched, provided its velocity estimate is good (§5.5).
@@ -194,86 +193,84 @@ acceleration.
 
 Each track carries a state and a covariance:
 
-$$
+```math
 \mathbf x = [c_x,\ c_y,\ a,\ h,\ \dot c_x,\ \dot c_y,\ \dot a,\ \dot h]^\top \in \mathbb R^8,
 \qquad \mathbf z = [c_x,\ c_y,\ a,\ h]^\top \in \mathbb R^4 .
-$$
+```
 
 It is a constant-velocity model with additive Gaussian noise:
 
-$$
+```math
 \mathbf x_{k} = F\,\mathbf x_{k-1} + \mathbf w_k,\quad \mathbf w_k \sim \mathcal N(0, Q), \qquad
 \mathbf z_k = H\,\mathbf x_k + \mathbf v_k,\quad \mathbf v_k \sim \mathcal N(0, R),
-$$
+```
 
-$$
+```math
 F = \begin{bmatrix} I_4 & \Delta t\, I_4 \\ 0 & I_4 \end{bmatrix},\quad
 H = \begin{bmatrix} I_4 & 0 \end{bmatrix},\quad
 Q = q\,I_8,\quad R = r\,I_4,\quad P_0 = 1000\, I_8 ,
-$$
+```
 
-with $\Delta t = 1$ frame, $q = 1$ and $r = 10$ (`ByteTrackParams`, `bytetrack.hpp:87`). A new track starts at
-$\mathbf x_0 = [\mathbf z_0, \mathbf 0]$: the first detection, zero velocity, and a prior so wide ($P_0 = 1000$,
+with $`\Delta t = 1`$ frame, $`q = 1`$ and $`r = 10`$ (`ByteTrackParams`, `bytetrack.hpp:87`). A new track starts at
+$`\mathbf x_0 = [\mathbf z_0, \mathbf 0]`$: the first detection, zero velocity, and a prior so wide ($`P_0 = 1000`$,
 i.e. a 31 px standard deviation) that the first measurements override it.
 
 ### 5.2 Predict and update
 
 These are the standard equations [Kalman 1960], implemented literally in `kalman.hpp:17-27`:
 
-$$
+```math
 \begin{aligned}
 \text{predict:}\quad & \hat{\mathbf x}^- = F \hat{\mathbf x}, \qquad P^- = F P F^\top + Q \\
 \text{update:}\quad & \mathbf y = \mathbf z - H\hat{\mathbf x}^-, \qquad S = H P^- H^\top + R, \qquad K = P^- H^\top S^{-1} \\
 & \hat{\mathbf x} = \hat{\mathbf x}^- + K \mathbf y, \qquad P = (I - K H)\, P^- .
 \end{aligned}
-$$
+```
 
-**Why it works.** If the prior is $\mathcal N(\hat{\mathbf x}^-, P^-)$ and the model holds, then
-$(\mathbf x, \mathbf z)$ is jointly Gaussian, and the update is exactly the conditional mean and covariance of
-$\mathbf x$ given $\mathbf z$. Among all linear estimators it minimises the expected squared error, which is
-equivalent to choosing $K$ to minimise $\mathrm{tr} P$. The innovation $\mathbf y$ is what the measurement
-says that the prediction did not, and $K$ weights it by the ratio of prediction uncertainty to total uncertainty.
+**Why it works.** If the prior is $`\mathcal N(\hat{\mathbf x}^-, P^-)`$ and the model holds, then
+$`(\mathbf x, \mathbf z)`$ is jointly Gaussian, and the update is exactly the conditional mean and covariance of
+$`\mathbf x`$ given $`\mathbf z`$. Among all linear estimators it minimises the expected squared error, which is
+equivalent to choosing $`K`$ to minimise $`\mathrm{tr} P`$. The innovation $`\mathbf y`$ is what the measurement
+says that the prediction did not, and $`K`$ weights it by the ratio of prediction uncertainty to total uncertainty.
 
 ### 5.3 Two structural facts about this particular model
 
-**(a) It is four identical, independent filters.** Reorder the state as $(c_x, \dot c_x), (c_y, \dot c_y), (a,
-\dot a), (h, \dot h)$. Then $F$, $H$, $Q$, $R$ and $P_0$ are all block-diagonal with the *same* 2×2 (or 1×1)
+**(a) It is four identical, independent filters.** Reorder the state as $`(c_x, \dot c_x), (c_y, \dot c_y), (a, \dot a), (h, \dot h)`$. Then $`F`$, $`H`$, $`Q`$, $`R`$ and $`P_0`$ are all block-diagonal with the *same* 2×2 (or 1×1)
 block, so the recursion never couples the blocks. The 8-state filter is four copies of one 2-state filter, each with
-the same gain. Measured: the cross-gain $K[c_y, c_x]$ is exactly 0 (C).
+the same gain. Measured: the cross-gain $`K[c_y, c_x]`$ is exactly 0 (C).
 
-**(b) Only $q/r$ matters.** Scale $Q$, $R$ and $P_0$ by $\lambda > 0$. By induction every $P^-$ and $S$ scale by
-$\lambda$, so $K = \lambda P^- H^\top (\lambda S)^{-1}$ is unchanged. The estimates therefore depend on $q/r =
-0.1$ only, not on $q$ and $r$ separately. The covariances themselves are only meaningful in pixels if $r$ really is
+**(b) Only $`q/r`$ matters.** Scale $`Q`$, $`R`$ and $`P_0`$ by $`\lambda > 0`$. By induction every $`P^-`$ and $`S`$ scale by
+$`\lambda`$, so $`K = \lambda P^- H^\top (\lambda S)^{-1}`$ is unchanged. The estimates therefore depend on $`q/r = 0.1`$ only, not on $`q`$ and $`r`$ separately. The covariances themselves are only meaningful in pixels if $`r`$ really is
 the measurement variance in px² (here, a 3.2 px measurement standard deviation).
 
 Together, (a) and (b) say that in steady state the tracker behaves as an **α-β filter** [Bar-Shalom et al. 2001]
-applied to each of $c_x, c_y, a, h$:
+applied to each of $`c_x, c_y, a, h`$:
 
-| Steady state, $q = 1$, $r = 10$ (**measured**, C) | value |
+| Steady state, $`q = 1`$, $`r = 10`$ (**measured**, C) | value |
 |---|---|
-| position gain $\alpha = K[c_x, c_x]$ | 0.578 |
-| velocity gain $\beta = K[\dot c_x, c_x]$ (per frame) | 0.205 |
-| velocity noise gain: $\mathrm{std}(\hat{\dot c}_x) / \sigma_z$ | 0.235 per frame |
-| position noise gain: $\mathrm{std}(\hat c_x) / \sigma_z$ | 0.688 |
+| position gain $`\alpha = K[c_x, c_x]`$ | 0.578 |
+| velocity gain $`\beta = K[\dot c_x, c_x]`$ (per frame) | 0.205 |
+| velocity noise gain: $`\mathrm{std}(\hat{\dot c}_x) / \sigma_z`$ | 0.235 per frame |
+| position noise gain: $`\mathrm{std}(\hat c_x) / \sigma_z`$ | 0.688 |
 
 The noise gains are computed from the impulse response of the steady-state filter, so they hold for white
-measurement noise of any standard deviation $\sigma_z$. With a typical 2 px box jitter, the velocity estimate
-jitters by about $0.235 \times 2 = 0.47$ px/frame. That number drives the wrong-way false-alarm analysis in §8.4.
+measurement noise of any standard deviation $`\sigma_z`$. With a typical 2 px box jitter, the velocity estimate
+jitters by about $`0.235 \times 2 = 0.47`$ px/frame. That number drives the wrong-way false-alarm analysis in §8.4.
 
 ### 5.4 Where this model deviates from the reference
 
 DeepSORT and ByteTrack [Wojke et al. 2017, Zhang et al. 2022] use the same state, but make the noise standard
 deviations **proportional to the box height** (weights 1/20 for position and 1/160 for velocity, with tiny values for
-the aspect ratio). This project uses constant $q$ and $r$ in pixels for all eight components. Consequences:
+the aspect ratio). This project uses constant $`q`$ and $`r`$ in pixels for all eight components. Consequences:
 
 1. Near (large) and far (small) vehicles get the same smoothing in pixels, so far vehicles are relatively noisier.
-2. The aspect ratio, a dimensionless number near 1.5, gets the same $q/r$ as positions in pixels. By fact (b) its
+2. The aspect ratio, a dimensionless number near 1.5, gets the same $`q/r`$ as positions in pixels. By fact (b) its
    estimates are still smoothed sensibly (same α, β), but its covariance entries are meaningless.
-3. Neither matters today because **no code reads $P$**: gating is by IoU, not Mahalanobis distance. It becomes a
+3. Neither matters today because **no code reads $`P`$**: gating is by IoU, not Mahalanobis distance. It becomes a
    real defect as soon as something consumes the uncertainty, such as Mahalanobis gating or an uncertainty-aware
    wrong-way test. Height-scaled noise is the fix.
 
-$Q = qI$ also adds independent noise to position and velocity, where the textbook discretised
+$`Q = qI`$ also adds independent noise to position and velocity, where the textbook discretised
 white-noise-acceleration model correlates them. Treat it as a tuning knob, not a physical model.
 
 ### 5.5 How fast a new track learns its velocity
@@ -281,7 +278,7 @@ white-noise-acceleration model correlates them. Treat it as a tuning knob, not a
 Wrong-way decisions read the velocity, so its transient matters. Noiseless detections of a vehicle moving at −5
 px/frame (**measured**, D):
 
-| frame | detections | state | $\hat{\dot c}_x$ | error |
+| frame | detections | state | $`\hat{\dot c}_x`$ | error |
 |---|---|---|---|---|
 | 0 | 1 | Tentative | 0.000 | 100 % |
 | 1 | 2 | Tentative | −2.486 | 50 % |
@@ -289,105 +286,105 @@ px/frame (**measured**, D):
 | 3 | 4 | Tracked | −4.974 | 0.5 % |
 | 6 | 7 | Tracked | −4.999 | 0.0 % |
 
-Because $P_0 = 1000 \gg r = 10$, the first two measurements almost fully determine position and velocity, close to
+Because $`P_0 = 1000 \gg r = 10`$, the first two measurements almost fully determine position and velocity, close to
 a finite difference. The velocity is within 2 % by the third detection, **the same frame at which `n_init = 3`
 confirms the track**. A track is never judged by the wrong-way analyzer (which only reads `Tracked` tracks) with a
 velocity that is still converging. The two parameters are consistent by construction.
 
 ### 5.6 Numerics
 
-- $S$ is 4×4 and symmetric positive definite whenever $R \succ 0$ (it is $H P^- H^\top + R$ with $P^- \succeq 0$),
+- $`S`$ is 4×4 and symmetric positive definite whenever $`R \succ 0`$ (it is $`H P^- H^\top + R`$ with $`P^- \succeq 0`$),
   so it is always invertible. `inverse_of` (`mat.hpp:70-108`) uses Gauss-Jordan elimination with partial
-  pivoting and throws if a pivot falls below $10^{-12}$, which this model cannot reach. A Cholesky solve would exploit
+  pivoting and throws if a pivot falls below $`10^{-12}`$, which this model cannot reach. A Cholesky solve would exploit
   symmetry and be cheaper; at 4×4 it does not matter.
-- The covariance update uses the short form $(I - KH)P^-$, which can drift from symmetry under round-off. The
-  Joseph form $(I-KH)P^-(I-KH)^\top + K R K^\top$ is the robust alternative. With doubles, 8×8 matrices and tracks
+- The covariance update uses the short form $`(I - KH)P^-`$, which can drift from symmetry under round-off. The
+  Joseph form $`(I-KH)P^-(I-KH)^\top + K R K^\top`$ is the robust alternative. With doubles, 8×8 matrices and tracks
   that live seconds, the drift is negligible.
 
 ---
 
 ## 6. Data association: the assignment problem
 
-`assignment.hpp`. Each frame, $R$ predicted tracks must be paired with $C$ detections, at most one to one, at minimum
-total cost $c_{ij} = 1 - \mathrm{IoU}(\text{track}_i, \text{det}_j)$.
+`assignment.hpp`. Each frame, $`R`$ predicted tracks must be paired with $`C`$ detections, at most one to one, at minimum
+total cost $`c_{ij} = 1 - \mathrm{IoU}(\text{track}_i, \text{det}_j)`$.
 
 ### 6.1 Formulation
 
 For the square case:
 
-$$
+```math
 \min_{x}\ \sum_{i,j} c_{ij} x_{ij}
 \quad\text{s.t.}\quad \sum_j x_{ij} = 1\ \forall i,\qquad \sum_i x_{ij} = 1\ \forall j,\qquad x_{ij} \in \{0,1\}.
-$$
+```
 
 The constraint matrix is the incidence matrix of a bipartite graph, which is totally unimodular. So the LP
-relaxation ($x_{ij} \ge 0$) already has an integral optimum, and LP duality applies:
+relaxation ($`x_{ij} \ge 0`$) already has an integral optimum, and LP duality applies:
 
-$$
+```math
 \max_{u, v}\ \sum_i u_i + \sum_j v_j \quad\text{s.t.}\quad u_i + v_j \le c_{ij} .
-$$
+```
 
-By complementary slackness, a perfect matching that uses only *tight* edges ($u_i + v_j = c_{ij}$) under feasible
+By complementary slackness, a perfect matching that uses only *tight* edges ($`u_i + v_j = c_{ij}`$) under feasible
 potentials is optimal.
 
 ### 6.2 The algorithm
 
 `hungarian_square` (`assignment.hpp:52-112`) is the Kuhn-Munkres method in its shortest-augmenting-path form with
 potentials [Kuhn 1955, Munkres 1957, Jonker & Volgenant 1987]. It adds rows one at a time. For each new row it runs
-a Dijkstra-like search over columns using the *reduced costs* $\bar c_{ij} = c_{ij} - u_i - v_j \ge 0$
-(`min_reduced`, `assignment.hpp:74-86`). Each step shifts the potentials by the smallest reduced cost $\delta$
-(`assignment.hpp:88-95`). That keeps every $\bar c_{ij} \ge 0$ (dual feasibility) and makes one more edge tight.
+a Dijkstra-like search over columns using the *reduced costs* $`\bar c_{ij} = c_{ij} - u_i - v_j \ge 0`$
+(`min_reduced`, `assignment.hpp:74-86`). Each step shifts the potentials by the smallest reduced cost $`\delta`$
+(`assignment.hpp:88-95`). That keeps every $`\bar c_{ij} \ge 0`$ (dual feasibility) and makes one more edge tight.
 When the search reaches a free column, the path is flipped (`assignment.hpp:100-104`). The matching then has one
 more row, and every matched edge is still tight.
 
-**Cost.** Each of $n$ phases runs at most $n$ relaxation steps of $O(n)$, so $O(n^3)$ in total.
+**Cost.** Each of $`n`$ phases runs at most $`n`$ relaxation steps of $`O(n)`$, so $`O(n^3)`$ in total.
 
-**Rectangular inputs** are padded to $n = \max(R, C)$ with a constant $\text{BIG} = 10^9$ (`assignment.hpp:137-144`).
-Exactly $|R - C|$ padded cells must be used whatever the matching, so their total cost is constant and the optimum
-on the real block is unchanged. With real costs in $[0, 1]$, doubles keep about $10^{-7}$ absolute precision next
-to $n \cdot 10^9$, which is ample.
+**Rectangular inputs** are padded to $`n = \max(R, C)`$ with a constant $`\text{BIG} = 10^9`$ (`assignment.hpp:137-144`).
+Exactly $`|R - C|`$ padded cells must be used whatever the matching, so their total cost is constant and the optimum
+on the real block is unchanged. With real costs in $`[0, 1]`$, doubles keep about $`10^{-7}`$ absolute precision next
+to $`n \cdot 10^9`$, which is ample.
 
 **Measured** (A): on 20,000 random matrices from 1×1 to 7×7, rectangular included, the result equals the
 exhaustive optimum in every case (worst excess cost 0).
 
 ### 6.3 Gating inside the solve (a bug found and fixed by this analysis)
 
-A pair with $c_{ij} \ge L$ ($L$ = `match_thresh` = 0.8, i.e. IoU ≤ 0.2) must not be matched. Its row and column are
+A pair with $`c_{ij} \ge L`$ ($`L`$ = `match_thresh` = 0.8, i.e. IoU ≤ 0.2) must not be matched. Its row and column are
 reported unmatched instead. There are two ways to do this, and they give different answers.
 
 **The correct objective** is the one optimised by `lap.lapjv(cost_limit = L)` in the reference ByteTrack. It
-charges $L/2$ for every unmatched row and every unmatched column, so over partial matchings $M$ restricted to pairs
-with $c_{ij} < L$ it maximises
+charges $`L/2`$ for every unmatched row and every unmatched column, so over partial matchings $`M`$ restricted to pairs
+with $`c_{ij} < L`$ it maximises
 
-$$
+```math
 G(M) = \sum_{(i,j)\in M} (L - c_{ij}) .
-$$
+```
 
-Leaving a pair unmatched costs $L$, so a pair is worth matching iff $c_{ij} < L$.
+Leaving a pair unmatched costs $`L`$, so a pair is worth matching iff $`c_{ij} < L`$.
 
-**Proposition.** Let $c' = \min(c, L)$ elementwise. Any min-cost perfect matching $\pi^\ast$ of $c'$, with the pairs
-where $c \ge L$ removed, maximises $G$.
+**Proposition.** Let $`c' = \min(c, L)`$ elementwise. Any min-cost perfect matching $`\pi^\ast`$ of $`c'`$, with the pairs
+where $`c \ge L`$ removed, maximises $`G`$.
 
-*Proof.* For any perfect matching $\pi$, let $M(\pi)$ be its pairs with $c < L$. Then
-$\sum_i c'_{i\pi(i)} = \sum_{M(\pi)} c + L\,(n - |M(\pi)|) = nL - G(M(\pi))$. Conversely, any admissible $M$ extends
-to a perfect $\pi$ whose extra pairs cost at most $L$ under $c'$, so
-$\sum c'_\pi \le nL - G(M)$. Hence $\min_\pi \sum c'_\pi = nL - \max_M G(M)$, and the minimiser yields a maximiser. ∎
+*Proof.* For any perfect matching $`\pi`$, let $`M(\pi)`$ be its pairs with $`c < L`$. Then
+$`\sum_i c'_{i\pi(i)} = \sum_{M(\pi)} c + L\,(n - |M(\pi)|) = nL - G(M(\pi))`$. Conversely, any admissible $`M`$ extends
+to a perfect $`\pi`$ whose extra pairs cost at most $`L`$ under $`c'`$, so
+$`\sum c'_\pi \le nL - G(M)`$. Hence $`\min_\pi \sum c'_\pi = nL - \max_M G(M)`$, and the minimiser yields a maximiser. ∎
 
-**The implementation** follows the proposition: it clamps every cost to $L$ while building the padded matrix
-(`assignment.hpp:144`), solves, and then reports the pairs with $c \ge L$ as unmatched (`assignment.hpp:152`).
+**The implementation** follows the proposition: it clamps every cost to $`L`$ while building the padded matrix
+(`assignment.hpp:144`), solves, and then reports the pairs with $`c \ge L`$ as unmatched (`assignment.hpp:152`).
 
 **The bug it replaced.** The first version solved the *unclamped* problem and only then dropped the pairs above the
-gate. An inadmissible pair can then steer the solver. With $L = 0.8$ and
+gate. An inadmissible pair can then steer the solver. With $`L = 0.8`$ and
 
-$$
+```math
 c = \begin{bmatrix} 0.00 & 0.45 \\ 0.45 & 1.00 \end{bmatrix}
-$$
+```
 
 the unclamped optimum is the anti-diagonal (total 0.90 < 1.00), so the old code swapped two identities at IoU 0.55. The
 gated optimum keeps the **perfect** match track 0 ↔ det 0 (IoU = 1) and leaves track 1 and det 1 unmatched.
 **Measured** (B):
 
-| | gain $G$ |
+| | gain $`G`$ |
 |---|---|
 | gate after the solve (old code) | 0.70 (track0↔det1, track1↔det0) |
 | `linear_assignment`, gate inside | 0.80 (track0↔det0) |
@@ -427,7 +424,7 @@ Treating them like any other box lets clutter start false tracks. ByteTrack sepa
 
 1. Predict every track forward one frame (`bytetrack.hpp:100-101`).
 2. Split detections by score (`bytetrack.hpp:140-149`).
-3. **Stage 1.** Every track (Tentative, Tracked or Lost) against high detections, with cost $1 - \mathrm{IoU}$
+3. **Stage 1.** Every track (Tentative, Tracked or Lost) against high detections, with cost $`1 - \mathrm{IoU}`$
    and gate 0.8 (`bytetrack.hpp:107-109`). Matched tracks get a Kalman update.
 4. **Stage 2.** *Tracked* tracks left over from stage 1 against low detections, with the same cost and gate
    (`bytetrack.hpp:112-120`). Tracked tracks still unmatched become **Lost** (`bytetrack.hpp:121-122`).
@@ -459,10 +456,10 @@ Two choices here are deliberate:
 |---|---|---|---|
 | `high_thresh` | 0.5 | score | stage-1 detections and births |
 | `low_thresh` | 0.1 | score | lower bound of stage-2 detections (the detector is run at 0.1 for this reason, `track_demo.cpp:184`) |
-| `match_thresh` | 0.8 | $1-\mathrm{IoU}$ | gate: IoU must exceed 0.2 (§4) |
+| `match_thresh` | 0.8 | $`1-\mathrm{IoU}`$ | gate: IoU must exceed 0.2 (§4) |
 | `n_init` | 3 | frames | hits to confirm; matches the velocity transient (§5.5) |
 | `max_time_lost` | 30 | frames | coasting horizon |
-| `q`, `r` | 1, 10 | px² | only $q/r$ matters (§5.3) |
+| `q`, `r` | 1, 10 | px² | only $`q/r`$ matters (§5.3) |
 
 ### 7.5 Deviations from the reference implementation
 
@@ -481,64 +478,64 @@ removal of duplicate tracks between the Tracked and Lost sets. Gating now matche
 
 ![Wrong-way criterion](figures/wrongway_criterion.svg)
 
-Let $\mathbf v$ be a track's Kalman centre velocity and $\hat{\mathbf f} = \mathbf f / \lVert\mathbf f\rVert$ the
+Let $`\mathbf v`$ be a track's Kalman centre velocity and $`\hat{\mathbf f} = \mathbf f / \lVert\mathbf f\rVert`$ the
 unit expected flow (normalised at `wrongway.hpp:49-52`). A frame is **opposing** iff
 
-$$
+```math
 \lVert\mathbf v\rVert \ge v_\text{min} \quad\text{and}\quad \cos\theta = \frac{\mathbf v \cdot \hat{\mathbf f}}{\lVert\mathbf v\rVert} < \cos\theta_0 ,
-$$
+```
 
-with $v_\text{min}$ = 2 px/frame and $\theta_0$ = 120° (`wrongway.hpp:64-69`). Geometrically, the velocity must lie
-outside the disk of radius $v_\text{min}$ and inside the cone of half-angle $180° - \theta_0 = 60°$ around
-$-\hat{\mathbf f}$.
+with $`v_\text{min}`$ = 2 px/frame and $`\theta_0`$ = 120° (`wrongway.hpp:64-69`). Geometrically, the velocity must lie
+outside the disk of radius $`v_\text{min}`$ and inside the cone of half-angle $`180° - \theta_0 = 60°`$ around
+$`-\hat{\mathbf f}`$.
 
 - **Speed gate.** The direction of a near-zero vector is pure noise (§8.4), so slow tracks are not judged at all.
   Their counter is reset.
-- **Angle margin.** $\theta_0 = 120°$, not 90°, so a vehicle changing lanes or turning across the flow is not
+- **Angle margin.** $`\theta_0 = 120°`$, not 90°, so a vehicle changing lanes or turning across the flow is not
   "opposing". It has to be pointing at least 60° *into* the oncoming direction.
 
 ### 8.2 Persistence
 
-Per track id there is a counter $n$, updated on every frame where the track is Tracked:
+Per track id there is a counter $`n`$, updated on every frame where the track is Tracked:
 
-$$
+```math
 n_k = \begin{cases} n_{k-1} + 1 & \text{opposing} \\ 0 & \text{otherwise} \end{cases}
-$$
+```
 
-An event fires on the first frame where $n_k \ge N$, with $N$ = `persist_frames` = 5 (`wrongway.hpp:69-71`).
+An event fires on the first frame where $`n_k \ge N`$, with $`N`$ = `persist_frames` = 5 (`wrongway.hpp:69-71`).
 Each id fires at most once (`flagged_`). Frames where the track is Tentative or Lost are skipped, so **the counter is
 kept, not reset**, and a short occlusion does not break a streak (`wrongway.hpp:58-59`). Bookkeeping is erased
 when the track disappears (`wrongway.hpp:75-76`).
 
 ### 8.3 Latency, in closed form
 
-Count frames from the first detection ($k = 0$). The track is confirmed at $k = n_\text{init} - 1$, the analyzer
-judges it from then on, and it needs $N$ consecutive opposing frames. The earliest event is therefore at
+Count frames from the first detection ($`k = 0`$). The track is confirmed at $`k = n_\text{init} - 1`$, the analyzer
+judges it from then on, and it needs $`N`$ consecutive opposing frames. The earliest event is therefore at
 
-$$
+```math
 k^\ast = (n_\text{init} - 1) + (N - 1) = 2 + 4 = 6 \text{ frames} = 0.24 \text{ s at 25 fps},
-$$
+```
 
 provided the velocity estimate already passes the speed gate at confirmation. By §5.5 it is at 98 % of its true value
-there, so this holds whenever the true speed is above about $v_\text{min}/0.98 \approx 2.05$ px/frame. At 130 km/h,
+there, so this holds whenever the true speed is above about $`v_\text{min}/0.98 \approx 2.05`$ px/frame. At 130 km/h,
 0.24 s is 8.7 m of travel.
 
 ### 8.4 False alarms: why a model is not enough
 
-Take a **stopped** vehicle with box jitter $\sigma_z$ per frame. By §5.3 its velocity estimate is approximately
-$\mathcal N(0, \sigma_v^2 I)$ with $\sigma_v = 0.235\,\sigma_z$. The speed is then Rayleigh-distributed and the
+Take a **stopped** vehicle with box jitter $`\sigma_z`$ per frame. By §5.3 its velocity estimate is approximately
+$`\mathcal N(0, \sigma_v^2 I)`$ with $`\sigma_v = 0.235\,\sigma_z`$. The speed is then Rayleigh-distributed and the
 direction uniform, so the per-frame probability of an opposing frame is
 
-$$
+```math
 p = P(\lVert\mathbf v\rVert \ge v_\text{min}) \cdot \frac{2 \cdot 60°}{360°} = \tfrac13\, e^{-v_\text{min}^2 / 2\sigma_v^2} .
-$$
+```
 
-At $\sigma_z = 4$ px: $\sigma_v = 0.94$, $p = 0.035$. If frames were independent, a 5-frame streak would occur with
-probability $p^5 \approx 5 \times 10^{-8}$ per frame, about $1.2 \times 10^{-5}$ over a 10 s track. The Monte Carlo
+At $`\sigma_z = 4`$ px: $`\sigma_v = 0.94`$, $`p = 0.035`$. If frames were independent, a 5-frame streak would occur with
+probability $`p^5 \approx 5 \times 10^{-8}`$ per frame, about $`1.2 \times 10^{-5}`$ over a 10 s track. The Monte Carlo
 below **measures 1 in 1,000** (GCC) and **6 in 1,000** (MSVC replication). Pooled, that is 7 in 2,000 = 0.35 %, with a
 95 % Clopper-Pearson interval of 0.14 % to 0.72 %: **about 285 times the independence estimate**, and even the lower
 bound is over 100 times above it. The independence assumption fails because the α-β velocity estimate is strongly
-autocorrelated: its memory, about $1/\beta \approx 5$ frames, is the same length as the streak it is supposed to
+autocorrelated: its memory, about $`1/\beta \approx 5`$ frames, is the same length as the streak it is supposed to
 break. This is why the parameters below are checked by simulation and not by the formula.
 
 **What 0.35 % means on a road.** A jam of 20 stopped vehicles is 12,000 track-seconds per 10 minutes, or 1,200
@@ -550,9 +547,9 @@ direction.
 
 ### 8.5 Monte Carlo of the real tracker and analyzer
 
-**Setup** (E): one vehicle per run, detected on every frame with score 0.9, constant velocity along $x$, centre and
-size jittered by $\mathcal N(0, \sigma^2)$ independently per frame. The real `ByteTracker` and `WrongWayDetector` run
-with default parameters and expected flow $+x$. Each cell is 1,000 runs of 250 frames (10 s at 25 fps).
+**Setup** (E): one vehicle per run, detected on every frame with score 0.9, constant velocity along $`x`$, centre and
+size jittered by $`\mathcal N(0, \sigma^2)`$ independently per frame. The real `ByteTracker` and `WrongWayDetector` run
+with default parameters and expected flow $`+x`$. Each cell is 1,000 runs of 250 frames (10 s at 25 fps).
 
 **False alarms**: vehicles moving *with* the flow, or stopped, as the fraction of runs ever flagged:
 
@@ -578,7 +575,7 @@ with default parameters and expected flow $+x$. Each cell is 1,000 runs of 250 f
 **Reading.**
 
 - Above 3 px/frame the detector is at its closed-form minimum of 0.24 s (§8.3) and fires on every run.
-- **At $v_\text{min}$ (2 px/frame)** the speed estimate straddles the gate, so latency grows to around 1 s with a
+- **At $`v_\text{min}`$ (2 px/frame)** the speed estimate straddles the gate, so latency grows to around 1 s with a
   long tail. More jitter flags *sooner* here, because noise pushes the estimate over the gate more often.
 - **Below 1 px/frame a wrong-way vehicle is not reported**, by design: the gate trades these for false alarms on
   stationary traffic, which stay rare but not negligible at 4 px jitter (§8.4).
@@ -591,19 +588,19 @@ with default parameters and expected flow $+x$. Each cell is 1,000 runs of 250 f
 
 The decision is made in image pixels. That is the largest limitation of the current analyzer, for two reasons.
 
-**1. Speed in pixels is not speed.** For a pinhole camera looking along the road, a vehicle at depth $Z$ moving at
-$V$ m/s along the road crosses roughly $f\,V\,Y/Z^2$ pixels per second, where $f$ is the focal length and $Y$ the
-camera height. It falls off as $1/Z^2$, so the same wrong-way driver is "fast" near the camera and "below
-$v_\text{min}$" far away, exactly where an early warning would be most valuable. §8.5 shows below-gate vehicles are
+**1. Speed in pixels is not speed.** For a pinhole camera looking along the road, a vehicle at depth $`Z`$ moving at
+$`V`$ m/s along the road crosses roughly $`f\,V\,Y/Z^2`$ pixels per second, where $`f`$ is the focal length and $`Y`$ the
+camera height. It falls off as $`1/Z^2`$, so the same wrong-way driver is "fast" near the camera and "below
+$`v_\text{min}`$" far away, exactly where an early warning would be most valuable. §8.5 shows below-gate vehicles are
 not reported.
 
 **2. One flow vector does not fit a scene.** Lanes converge towards a vanishing point, so the legal image direction
 varies across the frame. Two carriageways flow in opposite directions: on the demo clip, a single
 `expected_flow` would flag one entire carriageway.
 
-**Fix (M4).** A ground-plane homography $\mathbf X \sim \mathcal H\,\mathbf x$, estimated once from four or more
+**Fix (M4).** A ground-plane homography $`\mathbf X \sim \mathcal H\,\mathbf x`$, estimated once from four or more
 image-to-map point pairs, maps the box's ground point (bottom centre, `BoxDetection::ground()`) to metres. Then the
-speed gate becomes km/h, independent of distance, and $\mathcal H$ also provides the WGS-84 `eventPosition` the DENM
+speed gate becomes km/h, independent of distance, and $`\mathcal H`$ also provides the WGS-84 `eventPosition` the DENM
 needs. The expected direction becomes per zone: lane polygons with a direction, or a flow field learned as the
 median velocity of tracks per grid cell over a calibration period, which needs no manual annotation.
 
@@ -618,7 +615,7 @@ frame is processed whatever the speed.
 
 **Live sources** (HLS, RTSP, cameras) deliver in bursts: HLS hands over a whole segment at once. A reader thread
 (`frame_grabber.hpp:28-33`) decodes into a `BoundedQueue` sized in seconds of video. At 25 fps that is capacity
-$\lfloor 3 \cdot 25 \rfloor + 1 = 76$ frames (about 118 MB at 960×540×3 bytes) and a prefill of 50 frames.
+$`\lfloor 3 \cdot 25 \rfloor + 1 = 76`$ frames (about 118 MB at 960×540×3 bytes) and a prefill of 50 frames.
 
 - **Backpressure.** `push` blocks when the queue is full (`bounded_queue.hpp:27`), so surplus video stays
   *compressed* inside FFmpeg instead of being decoded and thrown away.
@@ -630,11 +627,11 @@ $\lfloor 3 \cdot 25 \rfloor + 1 = 76$ frames (about 118 MB at 960×540×3 bytes)
 - **Shutdown** is ordered: the destructor closes the queue first (waking a blocked `push`), then `reader_`, declared
   last, is destroyed first and joins while `queue_` and `cap_` still exist (`frame_grabber.hpp:35-38, 66`).
 
-**The trade-off, quantified.** By Little's law [Little 1961], a queue holding $L$ items drained at $\lambda$ items per
-second delays each item by $W = L / \lambda$. With 50 frames at 25 fps that is **2 s of added latency**, more than
+**The trade-off, quantified.** By Little's law [Little 1961], a queue holding $`L`$ items drained at $`\lambda`$ items per
+second delays each item by $`W = L / \lambda`$. With 50 frames at 25 fps that is **2 s of added latency**, more than
 eight times the 0.24 s decision latency of §8.3. For watching a stream smoothly that is the right choice. For a
 roadside safety unit it is not: freshness beats smoothness. `LatestSlot` (`latest_slot.hpp`) is the primitive for
-that case. The producer overwrites, the consumer takes the newest, so $W \le$ 1 frame and drops are counted. It is
+that case. The producer overwrites, the consumer takes the newest, so $`W \le`$ 1 frame and drops are counted. It is
 implemented and tested but not yet used. An RSU build should use it.
 
 ---
@@ -700,7 +697,7 @@ g++ -std=c++20 -O2 -I src docs/analysis/analysis.cpp -o analysis && ./analysis
 | 2 | Speed gate in px/frame | far wrong-way vehicles below 2 px/frame are never reported | ground-plane homography, gate in km/h | §8.6 |
 | 3 | One global flow direction | an opposite carriageway is flagged wholesale | per-zone or learned flow field | §8.6 |
 | 4 | Event fires once, never clears | no DENM repetition or cancellation | lifecycle with hysteresis (diagram 06) | §13 |
-| 5 | Fixed-variance Kalman noise | harmless today; wrong once $P$ is used | height-scaled noise | §5.4 |
+| 5 | Fixed-variance Kalman noise | harmless today; wrong once $`P`$ is used | height-scaled noise | §5.4 |
 | 6 | Live input buffered 2 s | +2 s glass-to-glass latency | `LatestSlot` for an RSU | §9 |
 | 7 | Wide vehicles across the split seams | lost (≥ 188 px at 960 px width) | third whole-frame pass | §3.3 |
 | 8 | No letterbox | aspect distortion 0.56 on the whole frame (0.94 per strip) | letterbox | §3.2 |
@@ -719,14 +716,14 @@ g++ -std=c++20 -O2 -I src docs/analysis/analysis.cpp -o analysis && ./analysis
 A Decentralized Environmental Notification Message [ETSI EN 302 637-3] announces an *event* with a lifetime, not a
 detection. The analyzer therefore needs a per-track lifecycle instead of today's fire-once flag:
 
-- **Raise** after $N$ opposing frames (as today). Create a new `actionID` (`originatingStationID`,
+- **Raise** after $`N`$ opposing frames (as today). Create a new `actionID` (`originatingStationID`,
   `sequenceNumber`). Set `causeCode` 14 *wrongWayDriving* [ETSI TS 102 894-2], `stationType` *roadSideUnit*, and
   `eventPosition` in WGS-84 through the homography of §8.6.
 - **Repeat** the same `actionID` at a fixed interval while the event lasts, with an updated position. Receivers
   treat it as the same event, not a new one.
-- **Clear** after $M > N$ aligned frames, or when the track is removed. Send the same `actionID` with
+- **Clear** after $`M > N`$ aligned frames, or when the track is removed. Send the same `actionID` with
   `termination = isCancellation`.
-- **Hysteresis** ($M > N$) stops a borderline track from blinking on and off. Blinking would flood receivers with
+- **Hysteresis** ($`M > N`$) stops a borderline track from blinking on and off. Blinking would flood receivers with
   new events, each of which a driver-facing system must handle.
 
 Encoding: ASN.1 UPER from the ETSI modules (asn1c-generated, ignored by git). Transport: UDP for the demo; a real
