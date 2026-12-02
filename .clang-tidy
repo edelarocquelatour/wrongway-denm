@@ -1,0 +1,15 @@
+# Bug-prone patterns only; style is clang-format's job.
+# Run: clang-tidy -p build/msvc-debug tests/*.cpp
+Checks: >
+  bugprone-*,
+  performance-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-nodiscard,
+  readability-container-size-empty,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-exception-escape
+WarningsAsErrors: ''
+HeaderFilterRegex: 'src/.*'
+ExtraArgs: ['-Wno-unused-command-line-argument']

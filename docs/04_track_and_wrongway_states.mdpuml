@@ -1,0 +1,35 @@
+@startuml 04_track_and_wrongway_states
+title State machines: STrack (bytetrack.hpp) and per-track wrong-way counter (wrongway.hpp)
+
+state "STrack lifecycle" as ST {
+  [*] --> Tentative : unmatched HIGH detection\n(hits = 1)
+  Tentative --> Tracked : matched, hits >= n_init (3)
+  Tentative --> [*] : unmatched in stage 1\n(never reaches stage 2, pruned)
+  Tracked --> Tracked : matched in stage 1 (HIGH)\nor stage 2 (LOW)
+  Tracked --> Lost : unmatched in both stages
+  Lost --> Tracked : matched in stage 1\n(stage 2 is for Tracked only)
+  Lost --> [*] : time_since_update > max_time_lost (30)
+}
+
+state "Wrong-way counter (per Tracked id)" as WWS {
+  [*] --> Normal
+  Normal --> Opposing : speed >= min_speed AND\ncos(v, expected_flow) < cos(120°)
+  Opposing --> Normal : aligned again OR speed < min_speed\n(counter = 0)
+  Opposing --> Opposing : counter++
+  Opposing --> Flagged : counter >= persist_frames (5)\nemit WrongWayEvent, flagged_.insert(id)
+  Flagged --> Flagged : never re-emits for this id
+}
+
+note right of WWS
+  Frames where the track is Tentative or Lost
+  are skipped: the counter is kept, not reset,
+  so a short occlusion does not break a streak.
+  Counter and flag are erased with the track.
+end note
+
+note bottom of WWS
+  Today: fires ONCE per track id, no clear/cancel.
+  M4 will need: DENM repetition while flagged (1 Hz)
+  and a cancellation DENM when the track dies or realigns.
+end note
+@enduml

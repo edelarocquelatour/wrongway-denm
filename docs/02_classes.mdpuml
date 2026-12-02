@@ -1,0 +1,211 @@
+@startuml 02_classes
+' Every type in src/*.hpp. The core (math, geometry, association, tracking, analysis) is header-only and has no
+' third-party dependency; only detection, input and the demos use OpenCV / ONNX Runtime. <<planned>> = not in src/.
+title wrongway-denm — types
+
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "core: math  (types.hpp, mat.hpp, kalman.hpp)" {
+  class Vec2 <<struct>> {
+    +x, y : double
+    +operator+ - *, dot(o)
+    +norm() : double
+  }
+  enum TrackState {
+    Tentative
+    Tracked
+    Lost
+  }
+  class "Mat<R,C>" as Mat <<struct>> {
+    +a : array<double, R*C>  row-major
+    +operator+ - *, transpose()
+    +{static} identity()
+  }
+  class "inverse_of(Mat<N,N>)" as INV <<free fn>> {
+    Gauss-Jordan, partial pivoting
+  }
+  class "Kalman<N,M>" as KF <<struct>> {
+    +x : Mat<N,1>
+    +P, F, Q : Mat<N,N>
+    +H : Mat<M,N>
+    +R : Mat<M,M>
+    +predict()
+    +update(z : Mat<M,1>)
+  }
+  KF --> Mat
+  KF ..> INV : S^-1
+}
+
+package "core: geometry  (box.hpp)" {
+  class Xyah <<struct>> {
+    +cx, cy, a, h : double
+  }
+  class Box <<struct>> {
+    +x, y, w, h : float  (top-left, size)
+    +center() : Vec2
+    +to_xyah() : Xyah
+    +{static} from_xyah(Xyah) : Box
+  }
+  class "iou(Box, Box) : double" as IOU <<free fn>>
+  Box ..> Xyah
+}
+
+package "core: association  (assignment.hpp)" {
+  class CostMatrix <<struct>> {
+    +rows, cols : int
+    +data : vector<double>
+  }
+  class Assignment <<struct>> {
+    +matches : vector<pair<int,int>>
+    +unmatched_rows, unmatched_cols
+  }
+  class "cost_matrix(rows, cols, f)" as CM <<free fn>> {
+    random_access_range x2, regular_invocable
+  }
+  class "hungarian_square(a, n)" as HUN <<free fn>> {
+    O(n^3), dual potentials u, v
+  }
+  class "linear_assignment(CostMatrix, max_cost)" as LA <<free fn>> {
+    clamp to min(c, max_cost), pad, solve
+  }
+  CM ..> CostMatrix
+  LA ..> HUN
+  LA ..> Assignment
+}
+
+package "core: tracking  (bytetrack.hpp)" {
+  class Detection <<struct>> {
+    +box : Box
+    +score : float
+  }
+  class STrack <<struct>> {
+    +kf : Kalman<8,4>
+    +id : uint32
+    +state : TrackState
+    +score : float
+    +hits, time_since_update, age : int
+    +box() : Box
+    +velocity() : Vec2
+    +predict()
+    +update(box, score, n_init)
+  }
+  class ByteTrackParams <<struct>> {
+    +high_thresh 0.5, low_thresh 0.1
+    +match_thresh 0.8  (max 1 - IoU)
+    +max_time_lost 30, n_init 3
+    +dt 1, q 1, r 10
+  }
+  class ByteTracker {
+    +tracks : vector<STrack>
+    -p_ : ByteTrackParams
+    -next_id_ : uint32
+    +update(vector<Detection>)
+    -split_by_confidence(), new_track()
+  }
+  ByteTracker o-- "*" STrack
+  ByteTracker --> ByteTrackParams
+  ByteTracker ..> LA : stage 1, stage 2
+  ByteTracker ..> CM
+  STrack *-- KF
+  STrack --> TrackState
+  Detection *-- Box
+}
+
+package "core: analysis  (wrongway.hpp)" {
+  class "TrackLike<T>" as TL <<concept>> {
+    t.id, t.state, t.velocity(), t.box()
+  }
+  class WrongWayConfig <<struct>> {
+    +expected_flow {1, 0}
+    +min_speed 2 px/frame
+    +angle_thresh_deg 120
+    +persist_frames 5
+  }
+  class WrongWayEvent <<struct>> {
+    +track_id : uint32
+    +pos, vel : Vec2
+  }
+  class WrongWayDetector {
+    -cfg_ : WrongWayConfig
+    -counters_ : unordered_map<id, int>
+    -flagged_ : unordered_set<id>
+    +analyze(range of TrackLike) : vector<WrongWayEvent>
+  }
+  WrongWayDetector --> WrongWayConfig
+  WrongWayDetector ..> WrongWayEvent : emits once per id
+  WrongWayDetector ..> TL
+  STrack ..|> TL : satisfies
+}
+
+package "detection  (detector.hpp: OpenCV + ONNX Runtime)" {
+  class BoxDetection <<struct>> {
+    +box : cv::Rect
+    +score : float
+    +cls : int  (COCO)
+  }
+  class Detections <<struct>> {
+    +items : vector<BoxDetection>
+    +frame_id : uint64
+  }
+  class DetectorYOLOv5 {
+    -conf_, nms_ : float
+    -input_ : int (640)
+    -split_ : bool
+    -session_ : Ort::Session
+    +detect(cv::Mat, id) : Detections
+    +provider() : const char*
+    -preprocess(), run(), decode()
+    -{static} pick_provider()
+  }
+  DetectorYOLOv5 ..> Detections
+  Detections o-- BoxDetection
+}
+
+package "input  (frame_grabber.hpp, bounded_queue.hpp, latest_slot.hpp)" {
+  class "BoundedQueue<T>" as BQ {
+    +push(T) : bool  blocks when full
+    +pop() : optional<T>  waits for prefill
+    +close()
+  }
+  class "LatestSlot<T>" as LS {
+    +push(T) : bool  overwrites, counts drops
+    +pop() : optional<T>
+    +close()
+  }
+  class FrameGrabber {
+    -cap_ : cv::VideoCapture
+    -queue_ : BoundedQueue<cv::Mat>
+    -reader_ : std::jthread
+    +read(cv::Mat&) : bool
+    +live(), fps(), queued()
+  }
+  FrameGrabber *-- BQ
+  note bottom of LS : tested, not used by a demo yet
+}
+
+package "demos  (src/*.cpp)" {
+  class "smoke" as D0 <<main>>
+  class "detect_demo (M1)" as D1 <<main>>
+  class "track_demo (M2)" as D2 <<main>> {
+    Pacer, StatsReporter
+  }
+  class "bake_engine" as D3 <<main>> {
+    prebuilds the TensorRT engine
+  }
+}
+D1 ..> DetectorYOLOv5
+D2 ..> DetectorYOLOv5
+D2 ..> ByteTracker
+D2 ..> FrameGrabber
+D3 ..> DetectorYOLOv5
+
+package "v2x  (M4)" <<planned>> {
+  class DenmEncoder <<planned>> {
+    +from_event(WrongWayEvent, Homography) : DENM
+    +cancellation(DENM) : DENM
+    +encode_uper(DENM) : bytes
+  }
+}
+DenmEncoder ..> WrongWayEvent
+@enduml

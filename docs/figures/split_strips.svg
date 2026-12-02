@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" width="600" height="480" font-family="Helvetica, Arial, sans-serif" font-size="12">
+  <!-- A 960 x 540 DETRAC frame drawn at 1/2 scale: frame x -> 60 + x/2, frame y -> 70 + y/2. -->
+  <defs>
+    <marker id="dim" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+  </defs>
+  <rect width="600" height="480" fill="#ffffff"/>
+  <text x="300" y="22" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">Two-strip detection (detector.hpp, split = true)</text>
+
+  <!-- strips -->
+  <rect x="60" y="70" width="288" height="270" fill="#2e86de" fill-opacity="0.12"/>
+  <rect x="252" y="70" width="288" height="270" fill="#e67e22" fill-opacity="0.12"/>
+  <text x="156" y="62" text-anchor="middle" fill="#2e86de" font-weight="bold">strip A: [0, 3w/5) → 640×640</text>
+  <text x="444" y="62" text-anchor="middle" fill="#e67e22" font-weight="bold">strip B: [2w/5, w) → 640×640</text>
+
+  <!-- frame -->
+  <rect x="60" y="70" width="480" height="270" fill="none" stroke="#222" stroke-width="1.5"/>
+
+  <!-- inner seams -->
+  <line x1="348" y1="70" x2="348" y2="340" stroke="#2e86de" stroke-width="2.5" stroke-dasharray="6 4"/>
+  <line x1="252" y1="70" x2="252" y2="340" stroke="#e67e22" stroke-width="2.5" stroke-dasharray="6 4"/>
+
+  <!-- vehicles -->
+  <rect x="100" y="110" width="40" height="22" fill="#27ae60" fill-opacity="0.5" stroke="#1e8449"/>
+  <text x="146" y="125" fill="#1e8449">1: A only → kept</text>
+
+  <rect x="270" y="160" width="50" height="24" fill="#27ae60" fill-opacity="0.5" stroke="#1e8449"/>
+  <text x="380" y="168" fill="#1e8449">2: in both → NMS keeps</text>
+  <text x="380" y="182" fill="#1e8449">the more confident box</text>
+  <line x1="322" y1="172" x2="376" y2="172" stroke="#1e8449" stroke-width="0.8"/>
+
+  <rect x="330" y="210" width="50" height="24" fill="#27ae60" fill-opacity="0.5" stroke="#1e8449"/>
+  <text x="386" y="220" fill="#1e8449">3: cut by A's seam → dropped</text>
+  <text x="386" y="234" fill="#1e8449">from A, kept whole from B</text>
+
+  <rect x="240" y="270" width="130" height="34" fill="#c0392b" fill-opacity="0.35" stroke="#c0392b"/>
+  <text x="378" y="286" fill="#c0392b">4: wider than the overlap,</text>
+  <text x="378" y="300" fill="#c0392b">cut in both strips → lost</text>
+
+  <!-- dimensions -->
+  <line x1="60" y1="358" x2="348" y2="358" stroke="#444" marker-start="url(#dim)" marker-end="url(#dim)"/>
+  <text x="204" y="374" text-anchor="middle" fill="#444">3w/5 = 576 px</text>
+  <line x1="252" y1="388" x2="348" y2="388" stroke="#444" marker-start="url(#dim)" marker-end="url(#dim)"/>
+  <text x="300" y="404" text-anchor="middle" fill="#444">overlap w/5 = 192 px</text>
+
+  <!-- scale facts -->
+  <text x="300" y="430" text-anchor="middle" fill="#222">horizontal scale: whole frame 640/960 = 0.67, one strip 640/576 = 1.11 (×5/3); vertical 640/540 = 1.19 in both</text>
+  <text x="300" y="450" text-anchor="middle" fill="#222">aspect distortion (x scale / y scale): whole frame 0.56, strip 0.94</text>
+  <text x="300" y="470" text-anchor="middle" fill="#555">seam rule: a box within 2 model px (1.8 frame px) of an inner seam is left to the other strip</text>
+</svg>

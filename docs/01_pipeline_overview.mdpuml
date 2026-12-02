@@ -1,0 +1,54 @@
+@startuml 01_pipeline_overview
+' Data flow of track_demo. Solid = in src/ and running; dashed = in src/ but not wired yet, or planned.
+title wrongway-denm — pipeline (track_demo)
+
+skinparam componentStyle rectangle
+
+[Video source\nfile | RTSP/HLS URL | camera\n(cv::VideoCapture)] as SRC
+
+package "Input  (frame_grabber.hpp, bounded_queue.hpp)" {
+  [FrameGrabber\nfile: synchronous read()\nlive: reader thread] as FG
+  queue "BoundedQueue<cv::Mat>\ncapacity 3 s, prefill 2 s\n(backpressure, live only)" as Q
+}
+
+package "M1 — detection  (detector.hpp)" {
+  [DetectorYOLOv5\n2 overlapping strips x 640x640\nORT: TensorRT fp16 > CUDA > CPU\ndecode -> seam filter -> NMS] as DET
+}
+
+package "M2 — tracking  (bytetrack.hpp, assignment.hpp, kalman.hpp)" {
+  [ByteTracker\nKalman<8,4> predict\nstage 1: all tracks x high dets\nstage 2: Tracked x low dets\nHungarian on 1 - IoU] as TRK
+}
+
+package "M3 — analysis  (wrongway.hpp)" {
+  [WrongWayDetector\nvelocity vs expected_flow\nspeed gate + 5-frame persistence] as WW #line.dashed
+}
+
+package "M4 — V2X  (planned)" {
+  [DENM encoder\nETSI EN 302 637-3, UPER] as DENM #line.dashed
+  [UDP sender] as TX #line.dashed
+}
+
+package "Output  (track_demo.cpp)" {
+  [cv::VideoWriter -> tracked.mp4\nor imshow paced by Pacer] as OUT
+}
+
+SRC --> FG
+FG --> Q : push (reader thread)
+Q --> DET : pop (main thread)
+DET --> TRK : Detections\n(score >= 0.1)
+TRK --> OUT : Tracked tracks
+TRK ..> WW : tracks\n(not wired yet)
+WW ..> DENM : WrongWayEvent
+DENM ..> TX : bytes
+
+note right of Q
+  Files bypass the queue: read() is
+  synchronous, nothing to keep up with.
+end note
+
+note bottom of DET
+  Low threshold (0.1) on purpose:
+  ByteTrack's stage 2 needs the
+  low-confidence boxes.
+end note
+@enduml

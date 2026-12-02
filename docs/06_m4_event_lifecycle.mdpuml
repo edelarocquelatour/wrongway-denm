@@ -1,0 +1,27 @@
+@startuml 06_m4_event_lifecycle
+' PLANNED (M4). Not in src/. Replaces today's "fire once, never clear" with a lifecycle that maps onto the
+' DENM semantics of ETSI EN 302 637-3: one actionID per event, repetition while it lasts, explicit termination.
+title M4 (planned): wrong-way event lifecycle per track, mapped to DENM
+
+[*] --> NORMAL : track Tracked
+
+NORMAL --> SUSPECT : opposing frame\n(speed gate passed, angle > 120 deg)
+SUSPECT --> NORMAL : aligned frame\n(counter = 0)
+SUSPECT --> WRONG_WAY : N consecutive opposing frames\n(today N = persist_frames = 5)
+
+WRONG_WAY : entry / new DENM: actionID = {stationID, seq++},\n  causeCode 14 wrongWayDriving, eventPosition (WGS-84 via homography)
+WRONG_WAY : do / repeat the same DENM (same actionID) every 1 s,\n  updating eventPosition and traces
+WRONG_WAY --> CLEARED : M consecutive aligned frames (M > N: hysteresis)\nOR track removed (Lost too long)
+CLEARED : entry / DENM with termination = isCancellation,\n  same actionID
+CLEARED --> [*]
+
+NORMAL --> [*] : track removed
+SUSPECT --> [*] : track removed
+
+note right of SUSPECT
+  Hysteresis: N frames to raise, M > N frames to clear.
+  A U-turn or a jittery box near the threshold then
+  cannot make the event blink on and off, which would
+  spam receivers with new actionIDs.
+end note
+@enduml

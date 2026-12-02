@@ -1,0 +1,60 @@
+@startuml 03_sequence_frame_to_denm
+title One frame: read -> detect (2 strips) -> ByteTrack (2 stages) -> wrong-way -> DENM
+
+participant "track_demo\nmain loop" as MAIN
+participant "FrameGrabber" as FG
+participant "DetectorYOLOv5" as DET
+participant "ONNX Runtime\n(TRT / CUDA / CPU)" as ORT
+participant "ByteTracker" as TRK
+participant "linear_assignment" as LA
+participant "WrongWayDetector\n(not wired yet)" as WW
+participant "DENM encoder + UDP\n(planned, M4)" as V2X
+
+MAIN -> FG : read(frame)
+note right of FG : file: cap.read()\nlive: BoundedQueue::pop()
+FG --> MAIN : cv::Mat (960x540 on DETRAC)
+
+MAIN -> DET : detect(frame, id)
+loop strip in { [0, 3w/5), [2w/5, w) }
+  DET -> DET : preprocess: resize strip to 640x640,\nBGR->RGB, /255, NCHW float32
+  DET -> ORT : Run(blob)
+  ORT --> DET : [1, 25200, 85]
+  DET -> DET : decode: keep obj >= 0.1, score = obj x max class >= 0.1,\nclass in {car, motorcycle, bus, truck}; map to frame px; NMS 0.45
+  DET -> DET : drop boxes within 2 model px of an inner seam
+end
+DET -> DET : NMS across strips (duplicate in the overlap)
+DET --> MAIN : Detections
+MAIN -> MAIN : cv::Rect -> Box ; vector<Detection>{box, score}
+
+MAIN -> TRK : update(dets)
+TRK -> TRK : every STrack: predict()  (x = Fx, P = FPF' + Q)
+TRK -> TRK : split: HIGH (score >= 0.5) / LOW (0.1 <= score < 0.5)
+group stage 1 — every track x HIGH
+  TRK -> LA : cost = 1 - IoU(predicted box, det), gate 0.8
+  LA --> TRK : matches, unmatched rows, unmatched cols
+  TRK -> TRK : matched: Kalman update; hits++;\nTentative -> Tracked at n_init = 3; Lost -> Tracked
+end
+group stage 2 — Tracked tracks left over x LOW
+  TRK -> LA : same cost and gate
+  LA --> TRK : matches / unmatched
+  TRK -> TRK : matched: update ; unmatched: state = Lost
+end
+TRK -> TRK : HIGH dets left over -> new Tentative tracks
+TRK -> TRK : erase Lost tracks older than 30 frames,\nand Tentative tracks that missed this frame
+TRK --> MAIN : tracks
+
+MAIN ->> WW : analyze(tracks)
+note right of WW
+  per Tracked id: |v| >= 2 px/frame and
+  angle(v, flow) > 120 deg -> counter++,
+  else counter = 0; event at counter = 5
+  (once per id). Lost / Tentative: skipped,
+  counter kept.
+end note
+WW -->> MAIN : new WrongWayEvents
+opt event
+  MAIN ->> V2X : DENM (causeCode 14 wrongWayDriving)
+end
+
+MAIN -> MAIN : draw Tracked boxes; VideoWriter::write or Pacer + imshow
+@enduml

@@ -1,0 +1,12 @@
+{
+  "name": "wrongway-denm",
+  "version": "0.1.0",
+  "description": "Windows dependencies for the demo executables. The header-only core needs none.",
+  "dependencies": [
+    {
+      "name": "opencv4",
+      "features": [ "dnn", "highgui" ]
+    }
+  ],
+  "builtin-baseline": "522253caf47268c1724f486a035e927a42a90092"
+}

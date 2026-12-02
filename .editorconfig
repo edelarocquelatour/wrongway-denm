@@ -1,0 +1,63 @@
+# EditorConfig: https://editorconfig.org
+# Conventions: Google/LLVM style, 4-space indent, 80/120 guidelines
+root = true
+
+# All files
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+guidelines = 80
+guidelines_style = 1px dotted 80808080
+
+# C / C++ sources and headers
+[*.{c,cc,cpp,cxx,h,hh,hpp,hxx,inl,ipp,tpp}]
+max_line_length = 120
+guidelines = 80, 120
+guidelines_style = 1px dotted 80808080
+# Visual Studio C++ formatting (ignored by other editors)
+cpp_indent_braces = false
+cpp_indent_case_contents = true
+cpp_indent_case_labels = false
+cpp_indent_namespace_contents = false
+cpp_indent_preprocessor = leftmost_column
+cpp_new_line_before_open_brace_namespace = same_line
+cpp_new_line_before_open_brace_type = same_line
+cpp_new_line_before_open_brace_function = same_line
+cpp_new_line_before_open_brace_block = same_line
+cpp_new_line_before_open_brace_lambda = same_line
+cpp_new_line_before_else = false
+cpp_new_line_before_catch = false
+cpp_new_line_before_while_in_do_while = false
+cpp_space_pointer_reference_alignment = left
+cpp_space_before_function_open_parenthesis = remove
+cpp_space_after_keywords_in_control_flow_statements = true
+
+# C# or VB files
+[*.{cs,vb}]
+guidelines = 80, 120
+guidelines_style = 2.5px solid 40ff0000
+
+# CMake
+[{CMakeLists.txt,*.cmake,CMakePresets.json}]
+indent_size = 2
+
+# Config / data
+[*.{json,yml,yaml,toml}]
+indent_size = 2
+
+# Markdown: trailing double-space is a hard line break
+[*.md]
+trim_trailing_whitespace = false
+max_line_length = off
+
+# Windows scripts must stay CRLF
+[*.{cmd,bat,ps1}]
+end_of_line = crlf
+
+# Makefiles require tabs
+[{Makefile,makefile,*.mk}]
+indent_style = tab

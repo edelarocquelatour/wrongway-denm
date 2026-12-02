@@ -1,0 +1,42 @@
+@startuml 05_carla_demo
+' M5: deployment view of the "DENM saves lives" demo.
+title CARLA demo — wrong-way DENM reaches the ego vehicle before line of sight
+
+skinparam linetype ortho
+
+node "CARLA server\n(Town04 highway, synchronous mode 20 Hz)" as CARLA {
+  component "RSU camera\nsensor.camera.rgb, fixed roadside pose\nlooking along the one-way carriageway" as CAM
+  component "Wrong-way vehicle\nspawned facing against traffic,\nconstant-throttle control" as BAD
+  component "Ego vehicle\nautopilot + DENM listener" as EGO
+}
+
+node "scripts/carla_bridge.py" as PY {
+  component "Camera -> frames\n(PNG sequence or MJPEG over TCP)" as BRIDGE
+  component "DENM UDP listener :5005\nasn1tools UPER decode\nif causeCode == 14 within 500 m:\n  ego.apply_control(brake=1.0)" as OBU
+  component "Scenario runner\n--denm on|off, logs TTC + min distance" as SCN
+}
+
+node "wrongway_demo (C++, this repo)" as VT {
+  component "DetectorYOLOv5 -> ByteTracker\n-> WrongWayDetector -> DenmEncoder -> UdpSender" as PL
+}
+
+CAM --> BRIDGE : RGB frames
+BRIDGE --> PL : video
+PL --> OBU : DENM (UDP)
+OBU --> EGO : brake / lane change
+SCN --> BAD : spawn against traffic
+SCN --> EGO : spawn 300 m downstream, out of sight
+
+note bottom of SCN
+  Same scenario twice:
+    A) --denm off : ego relies on its own sensors -> collision or TTC < 1.5 s
+    B) --denm on  : ego brakes at DENM reception   -> TTC >= 3 s, no collision
+  Output: results.csv (run, denm, ttc_min, dist_min, collided) -> plot.
+end note
+
+note right of PL
+  expected_flow for the RSU view is set once
+  from the camera pose (or measured from the
+  median velocity of Tracked tracks at start-up).
+end note
+@enduml

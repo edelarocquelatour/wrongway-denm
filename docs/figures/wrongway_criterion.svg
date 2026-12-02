@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 430" width="600" height="430" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <!-- Velocity space of one track. Origin = zero velocity. x right, y down (image convention). -->
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#222"/>
+    </marker>
+    <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/>
+    </marker>
+    <marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7f8c8d"/>
+    </marker>
+  </defs>
+  <rect width="600" height="430" fill="#ffffff"/>
+  <text x="300" y="24" text-anchor="middle" font-size="15" font-weight="bold" fill="#222">Wrong-way criterion in velocity space (wrongway.hpp)</text>
+
+  <!-- velocity axes -->
+  <line x1="110" y1="200" x2="490" y2="200" stroke="#bbb"/>
+  <line x1="300" y1="40" x2="300" y2="360" stroke="#bbb"/>
+  <text x="494" y="204" fill="#888">v<tspan font-size="10" dy="3">x</tspan></text>
+  <text x="306" y="52" fill="#888">v<tspan font-size="10" dy="3">y</tspan></text>
+
+  <!-- opposing cone: directions within 60 deg of -f, outside the speed gate -->
+  <path d="M280,165.36 L220,61.44 A160,160 0 0 0 220,338.56 L280,234.64 A40,40 0 0 1 280,165.36 Z"
+        fill="#c0392b" fill-opacity="0.18" stroke="#c0392b" stroke-width="1.5"/>
+  <text x="168" y="206" fill="#c0392b" font-weight="bold">opposing</text>
+
+  <!-- speed gate -->
+  <circle cx="300" cy="200" r="40" fill="#7f8c8d" fill-opacity="0.18" stroke="#7f8c8d" stroke-dasharray="4 3"/>
+  <text x="300" y="262" text-anchor="middle" fill="#555">|v| &lt; v<tspan font-size="10" dy="3">min</tspan><tspan dy="-3">: not judged</tspan></text>
+
+  <!-- expected flow -->
+  <line x1="300" y1="200" x2="470" y2="200" stroke="#222" stroke-width="2.5" marker-end="url(#ar)"/>
+  <text x="400" y="190" fill="#222">expected flow f̂</text>
+
+  <!-- threshold angle theta0 = 120 deg, measured from f -->
+  <path d="M370,200 A70,70 0 0 0 265,139.38" fill="none" stroke="#222" stroke-dasharray="3 3"/>
+  <text x="340" y="140" fill="#222">θ₀ = 120° (cone edge)</text>
+
+  <!-- example velocities -->
+  <line x1="300" y1="200" x2="172" y2="177.4" stroke="#c0392b" stroke-width="2.5" marker-end="url(#arR)"/>
+  <text x="120" y="160" fill="#c0392b">v₁: counter++</text>
+  <line x1="300" y1="200" x2="277.4" y2="72" stroke="#7f8c8d" stroke-width="2.5" marker-end="url(#arG)"/>
+  <text x="322" y="92" fill="#555">v₂: θ &lt; θ₀, counter = 0</text>
+  <line x1="300" y1="200" x2="273.7" y2="209.6" stroke="#7f8c8d" stroke-width="2" marker-end="url(#arG)"/>
+  <text x="318" y="226" fill="#555">v₃: inside the gate, counter = 0</text>
+
+  <!-- the rule -->
+  <text x="300" y="388" text-anchor="middle" fill="#222">opposing  ⇔  |v| ≥ v<tspan font-size="10" dy="3">min</tspan><tspan dy="-3">  and  v · f̂ &lt; |v| cos θ₀</tspan></text>
+  <text x="300" y="410" text-anchor="middle" fill="#555">event when a Tracked track is opposing on N = 5 consecutive judged frames (once per id)</text>
+</svg>
